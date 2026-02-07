@@ -1,42 +1,43 @@
 {
   "project": "SudokuRL",
-  "baseBranch": "fixing_learning",
-  "branchName": "ralph/env-reward-shaping",
-  "description": "Improve RL training signal by ending episodes on wrong placements and adding constraint-based reward shaping",
+  "baseBranch": "ralph/env-reward-shaping",
+  "branchName": "ralph/retry-on-wrong",
+  "description": "Allow agent to retry on wrong placements instead of ending the episode, giving richer learning signal",
   "userStories": [
     {
       "id": "US-001",
-      "title": "End episode immediately on wrong digit placement",
-      "description": "As a developer, I want wrong digit placements to end the episode immediately without placing the digit on the board, so the agent gets clearer training signal.",
+      "title": "Don't end episode on wrong placement, allow retries",
+      "description": "As a developer, I want wrong digit placements to NOT end the episode, so the agent can retry and accumulate more learning signal per episode.",
       "acceptanceCriteria": [
-        "In env.py step(), if digit != correct_digit, set done=True and do NOT place the digit on the board",
-        "Wrong placement returns the board state unchanged (no call to self.puzzle.set())",
-        "Correct placements still place the digit and continue the episode",
-        "Episode ends with done=True and solved=True when all cells are correctly filled",
+        "In env.py step(), wrong placements return done=False instead of done=True",
+        "Wrong digit is NOT placed on the board (keep existing behavior of not calling self.puzzle.set())",
+        "Constraint-based reward shaping is preserved: -1.0 for constraint-violating wrong, -0.5 for plausible wrong",
+        "Correct placements still place the digit on the board with +1.0 reward",
+        "Episode ends (done=True) only when puzzle is solved (all cells correctly filled)",
         "Solve bonus of +10 is still awarded when puzzle is solved",
+        "The max_steps parameter in train.py train loop (default 100) acts as the step limit to prevent infinite retries",
         "Smoke test passes: uv run python env.py",
         "Typecheck passes"
       ],
       "priority": 1,
-      "passes": true,
-      "notes": "Current behavior (env.py step() method): wrong digits are placed on the board and episode continues until board is full. New behavior: wrong digit = immediate episode termination with clean board."
+      "passes": false,
+      "notes": "Current behavior: wrong digit ends episode immediately (done=True). New behavior: wrong digit gives penalty but episode continues (done=False), board unchanged. The training loop already has a max_steps limit that will end the episode if the agent can't solve it."
     },
     {
       "id": "US-002",
-      "title": "Add constraint-based reward shaping for wrong placements",
-      "description": "As a developer, I want wrong placements to receive different penalties based on whether they violate Sudoku constraints, so the agent learns to respect row/col/box rules.",
+      "title": "Update smoke test to verify retry behavior",
+      "description": "As a developer, I want the env.py smoke test to verify that wrong placements don't end the episode and the agent can retry.",
       "acceptanceCriteria": [
-        "Add _violates_constraints(row, col, digit) helper method to SudokuEnv that checks if digit already exists in the same row, column, or 3x3 box",
-        "Correct placement reward remains +1.0",
-        "Wrong placement that does NOT violate constraints gets reward -0.5",
-        "Wrong placement that violates constraints gets reward -1.0",
-        "Constraint check uses current puzzle state (not solution)",
+        "Smoke test places a wrong digit and verifies done=False",
+        "Smoke test verifies board is unchanged after wrong placement",
+        "Smoke test places the correct digit after a wrong attempt and verifies done behavior",
+        "Smoke test verifies a full solve with retries works end-to-end",
         "Smoke test passes: uv run python env.py",
         "Typecheck passes"
       ],
       "priority": 2,
-      "passes": true,
-      "notes": "Depends on US-001 since wrong placements now end the episode. The reward shaping gives partial credit for plausible-but-wrong guesses vs clearly invalid ones."
+      "passes": false,
+      "notes": "Existing smoke test only checks one step. Extend it to cover the retry flow."
     }
   ]
 }

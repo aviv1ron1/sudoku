@@ -147,12 +147,12 @@ class SudokuEnv:
         correct_digit = self.solution.get(row, col)
         is_correct = (digit == correct_digit)
         
-        # If wrong digit, end episode immediately without placing it
+        # If wrong digit, give penalty but allow retry (don't end episode)
         if not is_correct:
             # Check if wrong placement violates constraints
             violates = self._violates_constraints(row, col, digit)
             reward = -1.0 if violates else -0.5
-            return self._encode_board(self.puzzle), reward, True, {
+            return self._encode_board(self.puzzle), reward, False, {
                 'correct': False,
                 'solved': False,
                 'cell': (row, col),
@@ -216,13 +216,101 @@ if __name__ == "__main__":
     expected_actions = (81 - 75) * 9
     assert len(valid_actions) == expected_actions, f"Expected {expected_actions} valid actions, got {len(valid_actions)}"
     
-    # Test step with a valid action
-    if valid_actions:
-        action = valid_actions[0]
-        next_state, reward, done, info = env.step(action)
-        print(f"Step result: reward={reward}, done={done}, correct={info['correct']}")
-        assert next_state.shape == (10, 9, 9), f"Expected shape (10, 9, 9), got {next_state.shape}"
-        assert isinstance(reward, float), f"Expected float reward, got {type(reward)}"
-        assert isinstance(done, bool), f"Expected bool done, got {type(done)}"
+    # Test retry behavior: wrong placement should not end episode
+    print("\n--- Testing retry behavior ---")
+    
+    assert env.puzzle is not None, "Puzzle should be initialized"
+    assert env.solution is not None, "Solution should be initialized"
+    
+    # Find first empty cell
+    first_empty = None
+    for r in range(9):
+        for c in range(9):
+            if env.puzzle.get(r, c) == 0:
+                first_empty = (r, c)
+                break
+        if first_empty:
+            break
+    
+    assert first_empty is not None, "No empty cells found"
+    row, col = first_empty
+    correct_digit = env.solution.get(row, col)
+    
+    # Try a wrong digit (any digit that's not the correct one)
+    wrong_digit = 1 if correct_digit != 1 else 2
+    wrong_action = row * 81 + col * 9 + (wrong_digit - 1)
+    
+    # Save board state before wrong placement
+    board_before = [[env.puzzle.get(r, c) for c in range(9)] for r in range(9)]
+    
+    print(f"Placing wrong digit {wrong_digit} at ({row}, {col}), correct is {correct_digit}")
+    next_state, reward, done, info = env.step(wrong_action)
+    
+    # Verify wrong placement doesn't end episode
+    assert done == False, f"Expected done=False for wrong placement, got done={done}"
+    assert info['correct'] == False, "Expected correct=False for wrong placement"
+    print(f"✓ Wrong placement: done={done}, reward={reward}")
+    
+    # Verify board is unchanged after wrong placement
+    board_after = [[env.puzzle.get(r, c) for c in range(9)] for r in range(9)]
+    assert board_before == board_after, "Board should be unchanged after wrong placement"
+    print(f"✓ Board unchanged after wrong placement")
+    
+    # Now place the correct digit
+    correct_action = row * 81 + col * 9 + (correct_digit - 1)
+    print(f"Placing correct digit {correct_digit} at ({row}, {col})")
+    next_state, reward, done, info = env.step(correct_action)
+    
+    assert info['correct'] == True, "Expected correct=True for correct placement"
+    assert reward >= 1.0, f"Expected reward >= 1.0 for correct placement, got {reward}"
+    assert env.puzzle.get(row, col) == correct_digit, "Correct digit should be placed on board"
+    print(f"✓ Correct placement after retry: reward={reward}, done={done}")
+    
+    # Test full solve with retries (using solution to guide actions)
+    print("\n--- Testing full solve with retries ---")
+    env.reset(num_clues=78)  # Only 3 empty cells for quick test
+    
+    assert env.puzzle is not None, "Puzzle should be initialized after reset"
+    assert env.solution is not None, "Solution should be initialized after reset"
+    
+    steps = 0
+    while True:
+        # Find first empty cell
+        empty_cell = None
+        for r in range(9):
+            for c in range(9):
+                if env.puzzle.get(r, c) == 0:
+                    empty_cell = (r, c)
+                    break
+            if empty_cell:
+                break
+        
+        if not empty_cell:
+            break  # No more empty cells
+        
+        row, col = empty_cell
+        correct_digit = env.solution.get(row, col)
+        
+        # First try a wrong digit to test retry behavior
+        if steps == 0:
+            wrong_digit = 1 if correct_digit != 1 else 2
+            wrong_action = row * 81 + col * 9 + (wrong_digit - 1)
+            next_state, reward, done, info = env.step(wrong_action)
+            assert done == False, f"Expected done=False for wrong placement, got done={done}"
+            assert info['correct'] == False, "Expected correct=False for wrong placement"
+            print(f"✓ Retry test: wrong placement at step {steps}, episode continues (done={done})")
+        
+        # Now place the correct digit
+        correct_action = row * 81 + col * 9 + (correct_digit - 1)
+        next_state, reward, done, info = env.step(correct_action)
+        steps += 1
+        
+        assert info['correct'] == True, f"Expected correct=True at step {steps}"
+        
+        if info['solved']:
+            print(f"✓ Puzzle solved in {steps} correct placements (with retry test)")
+            assert done == True, "Episode should end when puzzle is solved"
+            assert reward >= 10.0, f"Expected solve bonus, got reward={reward}"
+            break
     
     print("\nAll smoke tests passed!")
