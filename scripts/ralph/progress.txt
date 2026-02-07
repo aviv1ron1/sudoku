@@ -18,3 +18,14 @@
   - Status messages should clearly indicate success/error states with appropriate styling
   - File input should be reset after loading to allow reloading the same file
 ---
+
+## 2026-02-07 11:39 - US-002
+- Implemented Sudoku board rendering with proper styling and highlighting
+- Files changed: frontend/replay.html
+- **Learnings for future iterations:**
+  - Board rendering uses HTML table with CSS for 3x3 box borders (nth-child selectors for thick borders)
+  - Cell styling: given cells (gray bg), action cells (green=correct, red=wrong), empty cells (blank)
+  - Action cell shows the digit that was placed by the agent
+  - Board automatically displays first step after file load
+  - Cell index to row/col conversion: row=floor(i/9), col=i%9
+---

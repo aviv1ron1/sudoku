@@ -31,7 +31,7 @@
         "The action digit displayed in the action cell"
       ],
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "notes": "Board is a flat 81-element array. Cell index i maps to row=floor(i/9), col=i%9. Action.cell is the flat index, action.digit is the value placed."
     },
     {
