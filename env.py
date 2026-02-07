@@ -21,6 +21,41 @@ class SudokuEnv:
         else:
             return torch.device("cpu")
     
+    def _violates_constraints(self, row: int, col: int, digit: int) -> bool:
+        """
+        Check if placing digit at (row, col) would violate Sudoku constraints.
+        
+        Args:
+            row: Row index (0-8)
+            col: Column index (0-8)
+            digit: Digit to check (1-9)
+        
+        Returns:
+            True if digit already exists in same row, column, or 3x3 box
+        """
+        if self.puzzle is None:
+            return False
+        
+        # Check row
+        for c in range(self.size):
+            if c != col and self.puzzle.get(row, c) == digit:
+                return True
+        
+        # Check column
+        for r in range(self.size):
+            if r != row and self.puzzle.get(r, col) == digit:
+                return True
+        
+        # Check 3x3 box
+        box_row = (row // 3) * 3
+        box_col = (col // 3) * 3
+        for r in range(box_row, box_row + 3):
+            for c in range(box_col, box_col + 3):
+                if (r, c) != (row, col) and self.puzzle.get(r, c) == digit:
+                    return True
+        
+        return False
+    
     def _encode_board(self, puzzle: Puzzle) -> torch.Tensor:
         """
         One-hot encode the board state.
@@ -114,7 +149,10 @@ class SudokuEnv:
         
         # If wrong digit, end episode immediately without placing it
         if not is_correct:
-            return self._encode_board(self.puzzle), -1.0, True, {
+            # Check if wrong placement violates constraints
+            violates = self._violates_constraints(row, col, digit)
+            reward = -1.0 if violates else -0.5
+            return self._encode_board(self.puzzle), reward, True, {
                 'correct': False,
                 'solved': False,
                 'cell': (row, col),

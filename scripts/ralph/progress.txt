@@ -1,3 +1,17 @@
 # Ralph Progress Log
 Started: Sat Feb  7 14:24:00 IST 2026
 ---
+
+
+## 2026-02-07 12:29 IST - US-001
+- Implemented immediate episode termination on wrong digit placement
+- Modified env.py step() method to check correctness BEFORE placing digit
+- Wrong placements now return unchanged board state with done=True
+- Files changed: env.py, prd.json
+- **Learnings for future iterations:**
+  - The step() method already had the correct structure - it checks if digit matches solution.get(row, col)
+  - Key change: moved the correctness check BEFORE self.puzzle.set() call
+  - Wrong placements now skip the placement entirely and return done=True immediately
+  - Smoke test (uv run python env.py) and typecheck (uv run mypy env.py) both pass
+  - The environment uses MPS device (Apple Silicon) for tensor operations
+---

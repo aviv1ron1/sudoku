@@ -18,7 +18,7 @@
         "Typecheck passes"
       ],
       "priority": 1,
-      "passes": false,
+      "passes": true,
       "notes": "Current behavior (env.py step() method): wrong digits are placed on the board and episode continues until board is full. New behavior: wrong digit = immediate episode termination with clean board."
     },
     {
