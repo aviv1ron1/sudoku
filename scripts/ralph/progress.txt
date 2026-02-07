@@ -27,3 +27,27 @@ Started: Sat Feb  7 21:21:44 IST 2026
 - **Directory creation**: Use `Path.parent.mkdir(parents=True, exist_ok=True)` to ensure output directories exist.
 
 ---
+
+## 2026-02-07 20:41 - US-001, US-002
+- Implemented randomized clue range for curriculum learning in train.py
+- Added clue_range_enabled parameter (default True) to train_dqn function
+- Each episode now samples random clues from [num_clues, num_clues_start] when enabled
+- Solve rate tracking only counts episodes at frontier difficulty
+- JSONL logs record actual sampled clue count (not frontier)
+- Progress prints show both sampled and frontier difficulty
+- Added --no-clue-range CLI flag to disable randomization
+- Changed curriculum defaults: threshold 0.7→0.6, drop 2→3, epsilon_on_promote 0.3→0.4
+- Files changed:
+  - train.py (modified)
+  - prd.json (updated passes: true for both stories)
+
+**Learnings for future iterations:**
+- **Curriculum learning pattern**: When implementing difficulty ranges, track solve rate only at the frontier (hardest) difficulty to ensure promotion is based on actual mastery, not inflated by easier puzzles
+- **Random sampling in training loops**: Use `random.randint(min, max)` for inclusive range sampling. Store the sampled value in a variable (e.g., `actual_clues`) to use consistently throughout the episode
+- **Conditional feature flags**: Add boolean parameters with sensible defaults (e.g., `clue_range_enabled: bool = True`) and corresponding CLI flags (e.g., `--no-clue-range` with `action="store_true"`) to allow users to toggle features
+- **Logging actual vs frontier values**: When logging training data, record the actual values used (e.g., actual sampled clues) rather than the frontier/target values, so logs accurately reflect what the model experienced
+- **Progress output clarity**: When displaying training progress, show both the actual value used and the frontier/target when they differ (e.g., "40 clues (frontier: 35)") to give users full visibility
+- **Aggressive curriculum tuning**: When adding continuous practice of easier difficulties, you can afford more aggressive progression (lower thresholds, bigger jumps, more exploration) since the model won't forget earlier skills
+- **apply_diff for multiple changes**: Use apply_diff with multiple search/replace blocks to make several targeted changes in one tool call, keeping each block focused and precise
+
+---
