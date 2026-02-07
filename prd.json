@@ -20,7 +20,7 @@
         "Typecheck passes"
       ],
       "priority": 1,
-      "passes": false,
+      "passes": true,
       "notes": "Current behavior: wrong digit ends episode immediately (done=True). New behavior: wrong digit gives penalty but episode continues (done=False), board unchanged. The training loop already has a max_steps limit that will end the episode if the agent can't solve it."
     },
     {
@@ -36,7 +36,7 @@
         "Typecheck passes"
       ],
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "notes": "Existing smoke test only checks one step. Extend it to cover the retry flow."
     }
   ]

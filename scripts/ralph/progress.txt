@@ -1,3 +1,34 @@
 # Ralph Progress Log
 Started: Sat Feb  7 15:05:15 IST 2026
 ---
+
+## Codebase Patterns
+- The environment uses constraint-based reward shaping: -1.0 for constraint-violating wrong placements, -0.5 for plausible wrong placements
+- Wrong digit placements do NOT modify the board state (self.puzzle.set() is only called for correct placements)
+- Episode termination is controlled by the `done` flag in step() return value
+- The training loop in train.py has a max_steps parameter (default 100) that acts as a step limit
+- Smoke tests in env.py should verify both single-step behavior and multi-step scenarios
+- Type assertions (assert puzzle is not None) are needed in smoke tests to satisfy mypy
+
+## 2026-02-07 15:07 - US-001 & US-002
+- **What was implemented:**
+  - Modified env.py step() to return done=False for wrong placements instead of done=True
+  - This allows the agent to retry after wrong placements, accumulating more learning signal per episode
+  - Extended smoke test to verify retry behavior with three test scenarios:
+    1. Wrong placement returns done=False and leaves board unchanged
+    2. Correct placement after wrong attempt works properly
+    3. Full puzzle solve with retries works end-to-end
+
+- **Files changed:**
+  - env.py: Modified step() method (line 136-148) to return done=False for wrong placements
+  - env.py: Extended smoke test (lines 209-310) to verify retry behavior comprehensively
+
+- **Learnings for future iterations:**
+  - The retry behavior change is a single-line modification (done=True → done=False) but has significant impact on training dynamics
+  - Smoke tests need type assertions for mypy when accessing puzzle/solution attributes in test code
+  - The existing max_steps limit in train.py naturally prevents infinite retry loops
+  - Constraint-based reward shaping (-1.0 vs -0.5) is preserved and continues to guide the agent
+  - Testing retry behavior requires multi-step scenarios, not just single-step verification
+  - The solve bonus (+10) is still awarded only when puzzle is fully solved (done=True)
+
+---
