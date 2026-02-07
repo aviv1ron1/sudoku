@@ -1,0 +1,101 @@
+{
+  "project": "SudokuRL",
+  "branchName": "ralph/sudoku-dqn",
+  "description": "Deep RL agent that learns to solve Sudoku step-by-step using DQN with a CNN backbone. Includes gym-like environment, training loop with curriculum learning, and JSONL training logs.",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "CNN model definition",
+      "description": "As a developer, I need the DQN network defined in PyTorch so that the agent has a model to train.",
+      "acceptanceCriteria": [
+        "model.py defines SudokuDQN class with 4 Conv2d+ReLU layers: (10,64), (64,128), (128,128), (128,64), all 3x3 with padding=1",
+        "Flatten followed by Linear(5184, 729) + ReLU then Linear(729, 729)",
+        "Forward pass accepts input shape (batch, 10, 9, 9) and returns (batch, 729)",
+        "Smoke test: instantiate model, pass random tensor of correct shape, verify output shape is (1, 729)",
+        "Typecheck passes"
+      ],
+      "priority": 1,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-002",
+      "title": "Sudoku RL environment",
+      "description": "As a developer, I need a gym-like environment wrapping the Puzzle class so the agent can interact with Sudoku step-by-step.",
+      "acceptanceCriteria": [
+        "env.py defines SudokuEnv class with reset() and step(action) methods",
+        "reset(num_clues) generates a new puzzle using generate_puzzle() from sudoku.py and returns the one-hot encoded board state as a tensor of shape (10, 9, 9)",
+        "step(action) takes an integer 0-728, decodes to (cell, digit), places digit, returns (next_state, reward, done, info)",
+        "Reward: +1 correct, -1 wrong, +10 bonus on completion",
+        "Action masking: get_valid_actions() returns list of valid action indices (unfilled cells only)",
+        "Device auto-detection: CUDA > MPS > CPU, tensors created on detected device",
+        "Typecheck passes"
+      ],
+      "priority": 2,
+      "passes": false,
+      "notes": "Must import and use Puzzle class and generate_puzzle() from sudoku.py"
+    },
+    {
+      "id": "US-003",
+      "title": "Replay buffer",
+      "description": "As a developer, I need a replay buffer to store and sample transitions for DQN training.",
+      "acceptanceCriteria": [
+        "ReplayBuffer class in train.py with push(state, action, reward, next_state, done) and sample(batch_size) methods",
+        "Fixed max capacity, oldest transitions dropped when full",
+        "sample() returns a batch of tensors (states, actions, rewards, next_states, dones)",
+        "Typecheck passes"
+      ],
+      "priority": 3,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-004",
+      "title": "DQN training loop",
+      "description": "As a developer, I need the core DQN training loop so the agent can learn from experience.",
+      "acceptanceCriteria": [
+        "train.py implements training loop with policy network and target network (both SudokuDQN instances)",
+        "Epsilon-greedy action selection: start epsilon=1.0, decay to 0.05",
+        "Action masking applied before selection — only valid actions considered",
+        "TD loss: MSE between Q_policy(s,a) and r + gamma * max Q_target(s', a')",
+        "Target network synced every N episodes",
+        "Training runs without errors for at least 10 episodes",
+        "Typecheck passes"
+      ],
+      "priority": 4,
+      "passes": false,
+      "notes": "Uses SudokuDQN from model.py, SudokuEnv from env.py, ReplayBuffer from same file"
+    },
+    {
+      "id": "US-005",
+      "title": "Curriculum learning",
+      "description": "As a developer, I need difficulty to increase automatically so the agent faces progressively harder puzzles.",
+      "acceptanceCriteria": [
+        "Training starts with 75 clues (6 empty cells)",
+        "Tracks solve rate over last 50 episodes",
+        "When solve rate >= 90%, num_clues decreases by 1",
+        "Minimum num_clues is 25 (hard Sudoku)",
+        "Current difficulty level printed to console when it changes",
+        "Typecheck passes"
+      ],
+      "priority": 5,
+      "passes": false,
+      "notes": ""
+    },
+    {
+      "id": "US-006",
+      "title": "JSONL training logger",
+      "description": "As a developer, I need every training step logged to a JSONL file so I can replay and analyze the agent's behavior.",
+      "acceptanceCriteria": [
+        "Each step appends one JSON line to a log file (default: logs/train.jsonl)",
+        "Each line contains: episode, step, difficulty, epsilon, board (flat array), givens (flat bool array), action (cell + digit), correct (bool), reward, done, solved",
+        "Log directory created automatically if it doesn't exist",
+        "Log file path configurable via argument or env var",
+        "Typecheck passes"
+      ],
+      "priority": 6,
+      "passes": false,
+      "notes": ""
+    }
+  ]
+}
