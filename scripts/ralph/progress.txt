@@ -1,133 +1,20 @@
 # Ralph Progress Log
-Started: Sat Feb  7 11:38:49 IST 2026
+
+## Codebase Patterns
+- Training logs are stored in `logs/train.jsonl` with one JSON object per line
+- Each log entry contains: episode, step, difficulty, epsilon, board (81-int array), givens (81-bool array), action ({cell, digit}), correct (bool), reward, done, solved
+- Frontend files are in `frontend/` directory
+- Board is a flat 81-element array where index i maps to row=floor(i/9), col=i%9
+
 ---
 
-## 2026-02-07 09:45 - US-001
-- Implemented SudokuDQN CNN model in model.py
-- Architecture: 4 Conv2d layers (10→64→128→128→64) with 3x3 kernels and padding=1
-- Followed by flatten and 2 fully connected layers (5184→729→729)
-- Total parameters: ~4.6M
-- Files changed: model.py, pyproject.toml, uv.lock, .gitignore (mypy cache)
-- Added torch and mypy dependencies via uv
-- Smoke test passes: verified output shape (1, 729) for input (1, 10, 9, 9)
-- Typecheck passes with mypy
-
-**Learnings for future iterations:**
-- This project uses `uv` for dependency management (not pip)
-- Run Python scripts with `uv run python <script>`
-- Mypy typecheck command: `uv run mypy <file>` (without --strict flag to avoid timeout)
-- The model uses one-hot encoding for board state: channel 0 for empty cells, channels 1-9 for digits
-- Receptive field grows across conv layers: 3×3 → 5×5 → 7×7 → 9×9 (covers full board)
----
-
-## 2026-02-07 09:48 - US-002
-- Implemented SudokuEnv gym-like environment in env.py
-- reset(num_clues) generates puzzle using generate_puzzle() from sudoku.py and returns one-hot encoded state (10, 9, 9)
-- step(action) decodes action 0-728 to (row, col, digit), places digit, returns (next_state, reward, done, info)
-- Reward scheme: +1 correct, -1 wrong, +10 completion bonus
-- get_valid_actions() returns list of valid action indices for empty cells only
-- Device auto-detection: CUDA > MPS > CPU (detected MPS on M1 Max)
-- Files changed: env.py, prd.json
-- Smoke test passes: verified state shape, valid actions count (54 for 75 clues), step mechanics
-- Typecheck passes with mypy
-
-**Learnings for future iterations:**
-- Action encoding: action = row * 81 + col * 9 + (digit - 1), where digit is 1-9
-- Action space is 729 (81 cells × 9 digits), but only actions for empty cells are valid
-- The environment stores both puzzle (current state) and solution (for reward calculation)
-- One-hot encoding uses channel 0 for empty cells, channels 1-9 for digit presence
-- Device is auto-detected once at initialization and all tensors are created on that device
-- The Puzzle class from sudoku.py has get(r,c) and set(r,c,val,given) methods
-- generate_puzzle() returns (puzzle, solution) tuple
----
-
-
-## 2026-02-07 09:50 - US-003
-- Implemented ReplayBuffer class in train.py
-- Fixed-size buffer using collections.deque with maxlen for automatic FIFO behavior
-- push() method stores (state, action, reward, next_state, done) tuples
-- sample() method returns batched tensors on correct device: states (batch, 10, 9, 9), actions (batch,), rewards (batch,), next_states (batch, 10, 9, 9), dones (batch,)
-- Files changed: train.py, prd.json
-- Smoke test passes: verified buffer capacity limit, sampling mechanics, tensor shapes and device placement
-- Typecheck passes with mypy
-
-**Learnings for future iterations:**
-- ReplayBuffer uses deque with maxlen for automatic capacity management (oldest dropped when full)
-- All tensors are created on the device passed to the buffer constructor
-- sample() stacks individual state tensors into batched tensors for efficient training
-- The buffer stores raw tensors, not numpy arrays - keeps everything in PyTorch ecosystem
-- Device is passed at initialization and used consistently for all sampled tensors
----
-
-
-
-## 2026-02-07 09:52 - US-004
-- Implemented DQN training loop in train.py with train_dqn() function
-- Policy network and target network (both SudokuDQN instances) initialized and moved to device
-- Epsilon-greedy action selection with decay: starts at 1.0, decays by 0.995 per episode to minimum 0.05
-- Action masking applied: only valid actions (empty cells) considered during both exploration and exploitation
-- TD loss computed as MSE between Q_policy(s,a) and r + gamma * max Q_target(s', a')
-- Target network synced every 10 episodes via load_state_dict()
-- Training runs successfully for 100 episodes without errors
-- Files changed: train.py, prd.json
-- Smoke test passes: verified training runs for 100 episodes, epsilon decay works, target network updates
-- Typecheck passes with mypy
-
-**Learnings for future iterations:**
-- Action masking is critical: mask invalid actions with float('-inf') before argmax to ensure only valid actions selected
-- Use gather() to extract Q-values for specific actions: q_values.gather(1, actions.unsqueeze(1)).squeeze(1)
-- Target network must be in eval mode (target_net.eval()) and use torch.no_grad() for target Q-value computation
-- Training starts after min_buffer_size samples collected (default 1000) to ensure stable learning
-- Episode loop structure: reset env → collect experience → train on batch → update target network periodically
-- The training function is modular with configurable hyperparameters (epsilon decay, learning rate, buffer size, etc.)
-- Run training with: uv run python train.py train
----
-
-
-
-## 2026-02-07 09:54 - US-005
-- Implemented curriculum learning in train.py
-- Training starts with 75 clues (6 empty cells) and progressively decreases to minimum 25 clues
-- Tracks solve rate over last 50 episodes using deque with maxlen
-- When solve rate >= 90%, num_clues decreases by 1 and tracking window resets
-- Difficulty changes printed to console with clear visual separator (60 '=' characters)
-- Progress output now includes current difficulty level and solve rate percentage
-- Files changed: train.py, prd.json
-- Training runs successfully with curriculum logic active
-- Typecheck passes with mypy
-
-**Learnings for future iterations:**
-- Curriculum learning uses deque(maxlen=curriculum_window) to track recent episode outcomes (solved/not solved)
-- When difficulty increases (num_clues decreases), clear the tracking window to start fresh at new difficulty level
-- Function signature updated: num_clues_start, num_clues_min, curriculum_window, curriculum_threshold parameters
-- Difficulty adjustment happens after epsilon decay and before target network update
-- Progress output enhanced to show: difficulty level, solve rate percentage alongside existing metrics
-- The curriculum system is fully configurable via function parameters (window size, threshold, min/max clues)
-- Visual feedback for difficulty changes helps track training progression
----
-
-
-
-## 2026-02-07 09:56 - US-006
-- Implemented JSONL training logger in train.py
-- Each training step appends one JSON line to logs/train.jsonl with all required fields
-- Log directory created automatically using Path.mkdir(parents=True, exist_ok=True)
-- Log file path configurable via log_path parameter (defaults to "logs/train.jsonl")
-- Each log entry contains: episode, step, difficulty, epsilon, board (flat array), givens (flat bool array), action (cell + digit), correct, reward, done, solved
-- Board and givens extracted from Puzzle.cells structure (iterating over cells to get value and given attributes)
-- Log file opened in append mode and flushed after each write for real-time logging
-- Log file properly closed at end of training
-- Files changed: train.py, prd.json, logs/train.jsonl (example log)
-- Training runs successfully with logging enabled (verified 601 log entries for 100 episodes)
-- Typecheck passes with mypy
-
-**Learnings for future iterations:**
-- JSONL logging uses json.dumps() + '\n' for each entry, with file.flush() for real-time writes
-- Puzzle class stores data in cells attribute (list of lists of Cell objects), not board/givens arrays
-- Extract board/givens by iterating: for row in puzzle.cells: for cell in row: cell.value, cell.given
-- Action decoding: cell = action // 9, digit = (action % 9) + 1
-- Log file opened in append mode ('a') to preserve logs across multiple training runs
-- Path.mkdir(parents=True, exist_ok=True) creates nested directories safely
-- Optional[str] type hint for log_path parameter allows None to disable logging
-- Always close file handles at end of training to ensure data is flushed to disk
+## 2026-02-07 11:37 - US-001
+- Implemented JSONL file loader in frontend/replay.html
+- Files changed: frontend/replay.html (new file)
+- **Learnings for future iterations:**
+  - The training log format is well-structured with all required fields for replay
+  - File validation is critical - must check for empty files, invalid JSON, and missing required fields
+  - Using Set() to track unique episodes provides efficient counting
+  - Status messages should clearly indicate success/error states with appropriate styling
+  - File input should be reset after loading to allow reloading the same file
 ---

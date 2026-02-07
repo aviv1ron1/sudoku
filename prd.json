@@ -1,100 +1,66 @@
 {
   "project": "SudokuRL",
-  "branchName": "ralph/sudoku-dqn",
-  "description": "Deep RL agent that learns to solve Sudoku step-by-step using DQN with a CNN backbone. Includes gym-like environment, training loop with curriculum learning, and JSONL training logs.",
+  "branchName": "ralph/training-replay-viewer",
+  "description": "HTML-based training replay viewer that loads JSONL training logs and plays back the agent's steps visually on a Sudoku board.",
   "userStories": [
     {
       "id": "US-001",
-      "title": "CNN model definition",
-      "description": "As a developer, I need the DQN network defined in PyTorch so that the agent has a model to train.",
+      "title": "JSONL file loader",
+      "description": "As a user, I want to load a JSONL training log file so I can visualize the training process.",
       "acceptanceCriteria": [
-        "model.py defines SudokuDQN class with 4 Conv2d+ReLU layers: (10,64), (64,128), (128,128), (128,64), all 3x3 with padding=1",
-        "Flatten followed by Linear(5184, 729) + ReLU then Linear(729, 729)",
-        "Forward pass accepts input shape (batch, 10, 9, 9) and returns (batch, 729)",
-        "Smoke test: instantiate model, pass random tensor of correct shape, verify output shape is (1, 729)",
-        "Typecheck passes"
+        "frontend/replay.html has a file input button labeled 'Load Log'",
+        "Accepts .jsonl files via file picker",
+        "Parses each line as JSON and stores all steps in an array",
+        "After loading, displays total number of steps and episodes found",
+        "Shows error message if file is invalid or empty"
       ],
       "priority": 1,
       "passes": true,
-      "notes": ""
+      "notes": "Each JSONL line has: episode, step, difficulty, epsilon, board (flat 81-int array), givens (flat 81-bool array), action ({cell, digit}), correct (bool), reward, done, solved"
     },
     {
       "id": "US-002",
-      "title": "Sudoku RL environment",
-      "description": "As a developer, I need a gym-like environment wrapping the Puzzle class so the agent can interact with Sudoku step-by-step.",
+      "title": "Board rendering for replay step",
+      "description": "As a user, I want to see the Sudoku board state at each step so I can understand what the agent sees.",
       "acceptanceCriteria": [
-        "env.py defines SudokuEnv class with reset() and step(action) methods",
-        "reset(num_clues) generates a new puzzle using generate_puzzle() from sudoku.py and returns the one-hot encoded board state as a tensor of shape (10, 9, 9)",
-        "step(action) takes an integer 0-728, decodes to (cell, digit), places digit, returns (next_state, reward, done, info)",
-        "Reward: +1 correct, -1 wrong, +10 bonus on completion",
-        "Action masking: get_valid_actions() returns list of valid action indices (unfilled cells only)",
-        "Device auto-detection: CUDA > MPS > CPU, tensors created on detected device",
-        "Typecheck passes"
+        "9x9 Sudoku grid rendered as an HTML table with thick borders at 3x3 box boundaries",
+        "Given cells (givens[i] == true) shown with gray background",
+        "Empty cells (board[i] == 0) shown as blank",
+        "Filled non-given cells shown with normal background",
+        "The action cell highlighted: green background if correct==true, red background if correct==false",
+        "The action digit displayed in the action cell"
       ],
       "priority": 2,
-      "passes": true,
-      "notes": "Must import and use Puzzle class and generate_puzzle() from sudoku.py"
+      "passes": false,
+      "notes": "Board is a flat 81-element array. Cell index i maps to row=floor(i/9), col=i%9. Action.cell is the flat index, action.digit is the value placed."
     },
     {
       "id": "US-003",
-      "title": "Replay buffer",
-      "description": "As a developer, I need a replay buffer to store and sample transitions for DQN training.",
+      "title": "Playback controls",
+      "description": "As a user, I want play, pause, and stop buttons plus a speed slider so I can control the replay.",
       "acceptanceCriteria": [
-        "ReplayBuffer class in train.py with push(state, action, reward, next_state, done) and sample(batch_size) methods",
-        "Fixed max capacity, oldest transitions dropped when full",
-        "sample() returns a batch of tensors (states, actions, rewards, next_states, dones)",
-        "Typecheck passes"
+        "Play button starts auto-advancing through steps",
+        "Pause button stops auto-advance, keeping current position",
+        "Stop button stops playback and resets to step 0",
+        "Speed slider controls delay between steps (range: 50ms to 2000ms)",
+        "Step forward and step back buttons for manual single-step navigation",
+        "All controls disabled until a log file is loaded"
       ],
       "priority": 3,
-      "passes": true,
+      "passes": false,
       "notes": ""
     },
     {
       "id": "US-004",
-      "title": "DQN training loop",
-      "description": "As a developer, I need the core DQN training loop so the agent can learn from experience.",
+      "title": "Step info panel",
+      "description": "As a user, I want to see metadata about each step so I can understand the agent's progress.",
       "acceptanceCriteria": [
-        "train.py implements training loop with policy network and target network (both SudokuDQN instances)",
-        "Epsilon-greedy action selection: start epsilon=1.0, decay to 0.05",
-        "Action masking applied before selection — only valid actions considered",
-        "TD loss: MSE between Q_policy(s,a) and r + gamma * max Q_target(s', a')",
-        "Target network synced every N episodes",
-        "Training runs without errors for at least 10 episodes",
-        "Typecheck passes"
+        "Info panel displays: episode number, step number within episode, total step index, difficulty (num clues), epsilon value, reward for this step, action taken (cell + digit), correct/wrong indicator",
+        "Panel also shows whether the episode ended (done) and whether the puzzle was solved",
+        "Info panel updates on every step change"
       ],
       "priority": 4,
-      "passes": true,
-      "notes": "Uses SudokuDQN from model.py, SudokuEnv from env.py, ReplayBuffer from same file"
-    },
-    {
-      "id": "US-005",
-      "title": "Curriculum learning",
-      "description": "As a developer, I need difficulty to increase automatically so the agent faces progressively harder puzzles.",
-      "acceptanceCriteria": [
-        "Training starts with 75 clues (6 empty cells)",
-        "Tracks solve rate over last 50 episodes",
-        "When solve rate >= 90%, num_clues decreases by 1",
-        "Minimum num_clues is 25 (hard Sudoku)",
-        "Current difficulty level printed to console when it changes",
-        "Typecheck passes"
-      ],
-      "priority": 5,
-      "passes": true,
-      "notes": ""
-    },
-    {
-      "id": "US-006",
-      "title": "JSONL training logger",
-      "description": "As a developer, I need every training step logged to a JSONL file so I can replay and analyze the agent's behavior.",
-      "acceptanceCriteria": [
-        "Each step appends one JSON line to a log file (default: logs/train.jsonl)",
-        "Each line contains: episode, step, difficulty, epsilon, board (flat array), givens (flat bool array), action (cell + digit), correct (bool), reward, done, solved",
-        "Log directory created automatically if it doesn't exist",
-        "Log file path configurable via argument or env var",
-        "Typecheck passes"
-      ],
-      "priority": 6,
-      "passes": true,
+      "passes": false,
       "notes": ""
     }
   ]
