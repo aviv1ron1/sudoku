@@ -1,6 +1,6 @@
 === Training Summary: logs/train.jsonl ===
 Episodes: 2000
-Total steps: 13800
+Total steps: 13855
 
 Episodes solved: 0 / 2000 (0.0%)
 
@@ -17,7 +17,7 @@ Accuracy (avg over 100-episode buckets):
   Last  100: 10.3%
 
 Total reward (avg over 100-episode buckets):
-  First 100: -18.86
+  First 100: -18.91
   Last  100: -4.76
 
 Difficulty: started at 75, ended at 75

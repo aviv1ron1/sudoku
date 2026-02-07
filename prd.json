@@ -35,7 +35,7 @@
         "Typecheck passes"
       ],
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "notes": "Depends on US-001 since wrong placements now end the episode. The reward shaping gives partial credit for plausible-but-wrong guesses vs clearly invalid ones."
     }
   ]

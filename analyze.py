@@ -129,9 +129,24 @@ def analyze(path: str):
     return "\n".join(lines)
 
 
+def find_latest_log(directory="logs"):
+    """Find the most recently modified .jsonl file in directory."""
+    logs = sorted(Path(directory).glob("train_*.jsonl"), key=lambda p: p.stat().st_mtime)
+    if logs:
+        return str(logs[-1])
+    # Fall back to old name
+    fallback = Path(directory) / "train.jsonl"
+    if fallback.exists():
+        return str(fallback)
+    return None
+
+
 if __name__ == "__main__":
-    log_path = sys.argv[1] if len(sys.argv) > 1 else "logs/train.jsonl"
-    output_path = str(Path(log_path).parent / "analysis.txt")
+    log_path = sys.argv[1] if len(sys.argv) > 1 else find_latest_log()
+    if not log_path:
+        print("No log files found in logs/")
+        sys.exit(1)
+    output_path = str(Path(log_path).with_suffix(".txt"))
 
     summary = analyze(log_path)
     print(summary)

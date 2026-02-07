@@ -1,0 +1,47 @@
+=== Training Summary: logs/train_20260207_150020.jsonl ===
+Episodes: 50
+Total steps: 50
+
+Episodes solved: 5 / 50 (10.0%)
+  First solve: episode 420
+  Last solve: episode 980
+
+Solve rate (rolling window=50):
+  Episode   980:  10.0%
+  Episode   980:  10.0%
+
+Accuracy (avg over 25-episode buckets):
+  First 25: 8.0%
+  Last  25: 12.0%
+
+Total reward (avg over 25-episode buckets):
+  First 25: -0.04
+  Last  25: 0.44
+
+Difficulty: started at 80, ended at 80
+  (never changed)
+
+Epsilon: started at 1.0000, ended at 0.3751
+
+Last 20 episodes:
+     Ep Steps   Reward    Acc Solved Clues    Eps
+    600     1     -1.0   0.0%     no    80 0.5486
+    620     1     -1.0   0.0%     no    80 0.5378
+    640     1     -1.0   0.0%     no    80 0.5271
+    660     1     -1.0   0.0%     no    80 0.5167
+    680     1     11.0 100.0%    yes    80 0.5064
+    700     1     -1.0   0.0%     no    80 0.4964
+    720     1     -1.0   0.0%     no    80 0.4866
+    740     1     -1.0   0.0%     no    80 0.4769
+    760     1     -1.0   0.0%     no    80 0.4675
+    780     1     -1.0   0.0%     no    80 0.4582
+    800     1     -1.0   0.0%     no    80 0.4491
+    820     1     -1.0   0.0%     no    80 0.4403
+    840     1     -1.0   0.0%     no    80 0.4315
+    860     1     -1.0   0.0%     no    80 0.4230
+    880     1     -1.0   0.0%     no    80 0.4146
+    900     1     -1.0   0.0%     no    80 0.4064
+    920     1     -1.0   0.0%     no    80 0.3983
+    940     1     -1.0   0.0%     no    80 0.3904
+    960     1     -1.0   0.0%     no    80 0.3827
+    980     1     11.0 100.0%    yes    80 0.3751

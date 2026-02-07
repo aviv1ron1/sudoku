@@ -182,7 +182,7 @@ def train_dqn(
     gamma: float = 0.99,
     epsilon_start: float = 1.0,
     epsilon_end: float = 0.05,
-    epsilon_decay: float = 0.995,
+    epsilon_decay: float = 0.999,
     learning_rate: float = 1e-4,
     target_update_freq: int = 10,
     buffer_capacity: int = 10000,
@@ -448,8 +448,12 @@ def train_dqn(
 
     if log_path:
         from analyze import analyze
+        summary = analyze(log_path)
         print()
-        print(analyze(log_path))
+        print(summary)
+        output_path = Path(log_path).with_suffix(".txt")
+        output_path.write_text(summary + "\n")
+        print(f"\nAnalysis saved to: {output_path}")
 
 
 if __name__ == "__main__":
@@ -469,11 +473,16 @@ if __name__ == "__main__":
         load = args.load
         if args.command == "resume" and load is None:
             load = args.save
+        # Generate timestamped log filename
+        from datetime import datetime
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        log_path = f"logs/train_{timestamp}.jsonl"
         train_dqn(
             num_episodes=args.episodes,
-            num_clues_start=75,
+            num_clues_start=80,
             num_clues_min=25,
             log_freq=args.log_freq,
+            log_path=log_path,
             curriculum_window=50,
             curriculum_threshold=0.9,
             save_path=args.save,
