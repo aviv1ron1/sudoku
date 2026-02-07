@@ -158,11 +158,14 @@ def train_dqn(
     target_update_freq: int = 10,
     buffer_capacity: int = 10000,
     min_buffer_size: int = 1000,
-    num_clues: int = 75,
+    num_clues_start: int = 75,
+    num_clues_min: int = 25,
+    curriculum_window: int = 50,
+    curriculum_threshold: float = 0.9,
     max_steps: int = 100
 ) -> None:
     """
-    Train DQN agent to solve Sudoku puzzles.
+    Train DQN agent to solve Sudoku puzzles with curriculum learning.
     
     Args:
         num_episodes: Number of episodes to train
@@ -175,7 +178,10 @@ def train_dqn(
         target_update_freq: Episodes between target network updates
         buffer_capacity: Replay buffer capacity
         min_buffer_size: Minimum buffer size before training starts
-        num_clues: Number of clues in generated puzzles
+        num_clues_start: Starting number of clues (easier puzzles)
+        num_clues_min: Minimum number of clues (hardest puzzles)
+        curriculum_window: Number of episodes to track for solve rate
+        curriculum_threshold: Solve rate threshold to increase difficulty
         max_steps: Maximum steps per episode
     """
     # Detect device
@@ -205,10 +211,15 @@ def train_dqn(
     
     # Training state
     epsilon = epsilon_start
+    num_clues = num_clues_start
+    
+    # Curriculum learning: track solve rate over recent episodes
+    recent_solves: deque = deque(maxlen=curriculum_window)
     
     print(f"\nStarting training for {num_episodes} episodes...")
     print(f"Epsilon: {epsilon_start} -> {epsilon_end} (decay: {epsilon_decay})")
-    print(f"Difficulty: {num_clues} clues\n")
+    print(f"Curriculum: {num_clues_start} -> {num_clues_min} clues (threshold: {curriculum_threshold * 100:.0f}% over {curriculum_window} episodes)")
+    print(f"Starting difficulty: {num_clues} clues\n")
     
     for episode in range(num_episodes):
         # Reset environment
@@ -285,6 +296,21 @@ def train_dqn(
         # Decay epsilon
         epsilon = max(epsilon_end, epsilon * epsilon_decay)
         
+        # Curriculum learning: track solve rate and adjust difficulty
+        recent_solves.append(solved)
+        
+        if len(recent_solves) == curriculum_window:
+            solve_rate = sum(recent_solves) / len(recent_solves)
+            
+            if solve_rate >= curriculum_threshold and num_clues > num_clues_min:
+                num_clues -= 1
+                print(f"\n{'='*60}")
+                print(f"Difficulty increased! New difficulty: {num_clues} clues")
+                print(f"Solve rate over last {curriculum_window} episodes: {solve_rate * 100:.1f}%")
+                print(f"{'='*60}\n")
+                # Clear the window to start fresh at new difficulty
+                recent_solves.clear()
+        
         # Update target network
         if (episode + 1) % target_update_freq == 0:
             target_net.load_state_dict(policy_net.state_dict())
@@ -292,10 +318,13 @@ def train_dqn(
         
         # Print progress
         if (episode + 1) % 10 == 0:
+            solve_rate = sum(recent_solves) / len(recent_solves) if recent_solves else 0.0
             print(f"Episode {episode + 1}/{num_episodes} | "
+                  f"Difficulty: {num_clues} clues | "
                   f"Steps: {episode_steps} | "
                   f"Reward: {episode_reward:.1f} | "
                   f"Solved: {solved} | "
+                  f"Solve rate: {solve_rate * 100:.1f}% | "
                   f"Epsilon: {epsilon:.3f} | "
                   f"Buffer: {len(replay_buffer)}")
     
@@ -307,8 +336,14 @@ if __name__ == "__main__":
     import sys
     
     if len(sys.argv) > 1 and sys.argv[1] == "train":
-        # Run training
-        train_dqn(num_episodes=100, num_clues=75)
+        # Run training with curriculum learning
+        train_dqn(
+            num_episodes=100,
+            num_clues_start=75,
+            num_clues_min=25,
+            curriculum_window=50,
+            curriculum_threshold=0.9
+        )
     else:
         # Run smoke test for ReplayBuffer
         print("Running ReplayBuffer smoke test...")
