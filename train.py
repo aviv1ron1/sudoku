@@ -182,7 +182,7 @@ def train_dqn(
     gamma: float = 0.99,
     epsilon_start: float = 1.0,
     epsilon_end: float = 0.05,
-    epsilon_decay: float = 0.999,
+    epsilon_decay: float = 0.9995,
     learning_rate: float = 1e-4,
     target_update_freq: int = 10,
     buffer_capacity: int = 10000,
@@ -190,7 +190,9 @@ def train_dqn(
     num_clues_start: int = 75,
     num_clues_min: int = 25,
     curriculum_window: int = 50,
-    curriculum_threshold: float = 0.9,
+    curriculum_threshold: float = 0.7,
+    curriculum_drop: int = 2,
+    epsilon_on_promote: float = 0.3,
     max_steps: int = 100,
     log_path: Optional[str] = "logs/train.jsonl",
     log_freq: int = 20,
@@ -216,6 +218,8 @@ def train_dqn(
         num_clues_min: Minimum number of clues (hardest puzzles)
         curriculum_window: Number of episodes to track for solve rate
         curriculum_threshold: Solve rate threshold to increase difficulty
+        curriculum_drop: Number of clues to drop when promoting difficulty
+        epsilon_on_promote: Reset epsilon to this value on difficulty promotion
         max_steps: Maximum steps per episode
         log_path: Path to JSONL log file (None to disable logging)
         log_freq: Log every N episodes (default 20)
@@ -286,7 +290,7 @@ def train_dqn(
     end_episode = start_episode + num_episodes
     print(f"\nTraining episodes {start_episode} to {end_episode - 1} ({num_episodes} episodes)...")
     print(f"Epsilon: {epsilon:.3f} -> {epsilon_end} (decay: {epsilon_decay})")
-    print(f"Curriculum: clues={num_clues} -> {num_clues_min} (threshold: {curriculum_threshold * 100:.0f}% over {curriculum_window} episodes)")
+    print(f"Curriculum: clues={num_clues} -> {num_clues_min} (threshold: {curriculum_threshold * 100:.0f}% over {curriculum_window} episodes, drop {curriculum_drop}, epsilon reset to {epsilon_on_promote})")
 
     for episode in range(start_episode, end_episode):
         # Reset environment
@@ -410,10 +414,13 @@ def train_dqn(
             solve_rate = sum(recent_solves) / len(recent_solves)
             
             if solve_rate >= curriculum_threshold and num_clues > num_clues_min:
-                num_clues -= 1
+                num_clues = max(num_clues_min, num_clues - curriculum_drop)
+                old_epsilon = epsilon
+                epsilon = max(epsilon, epsilon_on_promote)
                 print(f"\n{'='*60}")
-                print(f"Difficulty increased! New difficulty: {num_clues} clues")
+                print(f"Difficulty increased! New difficulty: {num_clues} clues (dropped {curriculum_drop})")
                 print(f"Solve rate over last {curriculum_window} episodes: {solve_rate * 100:.1f}%")
+                print(f"Epsilon reset: {old_epsilon:.3f} -> {epsilon:.3f}")
                 print(f"{'='*60}\n")
                 # Clear the window to start fresh at new difficulty
                 recent_solves.clear()
@@ -475,6 +482,9 @@ if __name__ == "__main__":
         parser.add_argument("--save", default="checkpoints/latest.pt", help="path to save checkpoints")
         parser.add_argument("--load", default=None, help="path to load checkpoint from")
         parser.add_argument("--log-freq", type=int, default=20, help="log every N episodes (default 20)")
+        parser.add_argument("--curriculum-threshold", type=float, default=0.7, help="solve rate to promote difficulty (default 0.7)")
+        parser.add_argument("--curriculum-drop", type=int, default=2, help="clues to drop per promotion (default 2)")
+        parser.add_argument("--epsilon-on-promote", type=float, default=0.3, help="reset epsilon to this on promotion (default 0.3)")
         args = parser.parse_args()
         # For 'resume', default --load to same as --save if not specified
         load = args.load
@@ -491,7 +501,9 @@ if __name__ == "__main__":
             log_freq=args.log_freq,
             log_path=log_path,
             curriculum_window=50,
-            curriculum_threshold=0.9,
+            curriculum_threshold=args.curriculum_threshold,
+            curriculum_drop=args.curriculum_drop,
+            epsilon_on_promote=args.epsilon_on_promote,
             save_path=args.save,
             load_path=load,
         )

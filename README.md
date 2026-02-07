@@ -95,7 +95,8 @@ Each output neuron is the Q-value for one action. The agent looks at all 729, ma
 ### Curriculum learning
 - Difficulty = number of empty cells (fewer clues = harder)
 - **Start**: 6 empty cells (75 clues) — nearly trivial
-- **Progression**: track solve rate over last 50 episodes. When rate ≥ 90%, reduce `num_clues` by 1
+- **Progression**: track solve rate over last 50 episodes. When rate ≥ 70%, drop `num_clues` by 2
+- **Epsilon reset**: on promotion, epsilon resets to 0.3 so the agent explores at the new difficulty level before settling into exploitation
 - **End**: ~25-30 clues (standard hard Sudoku)
 
 ### Training loop
@@ -149,6 +150,21 @@ All tensors and models use `.to(device)`. Switching to CUDA (e.g. RTX 3080, HPC)
 - `env.py` — Sudoku RL environment (gym-like interface)
 - `train.py` — DQN training loop with replay buffer
 - `frontend/index.html` — Board visualizer
+
+## Next steps
+
+### Continue-on-wrong for harder puzzles
+
+The current end-on-wrong policy creates a training signal problem at harder difficulties. When the agent makes a wrong first move, the episode terminates after 1 step — producing a single training sample. A successful solve of a 19-cell puzzle produces 19 samples. The agent over-learns from easy puzzles it can solve and under-learns from the hard ones it fails on.
+
+At 62 clues (19 empty cells), solve rate plateaus around 50% and won't reach the promotion threshold. The agent is bimodal: either a perfect solve or an early death with almost no learning.
+
+The fix: **don't terminate the episode on wrong moves at harder difficulties.** Give the penalty (-1) but let the agent continue. This means:
+- Failed episodes produce 15-19 training samples instead of 1-2
+- The agent sees more board states and learns from its mistakes
+- It can learn "what comes after a mistake" instead of only learning from perfect runs
+
+This could be difficulty-gated — end-on-wrong for easy puzzles (where it teaches precision) and continue-on-wrong for harder puzzles (where training signal matters more).
 
 ## Dependencies
 - Python 3.12+

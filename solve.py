@@ -10,7 +10,7 @@ This solver doesn't require knowing the solution - it uses:
 import numpy as np
 import torch
 from typing import Optional, Tuple, List
-from model import DQN
+from model import SudokuDQN
 from env import one_hot_encode
 
 
@@ -143,9 +143,10 @@ def apply_logical_deduction(board: np.ndarray) -> bool:
     return False
 
 
-def get_model_predictions(board: np.ndarray, model: DQN, device: torch.device, top_k: int = 5) -> List[Tuple[int, int, int, float]]:
+def get_model_predictions_with_mask(board: np.ndarray, model: SudokuDQN, device: torch.device, 
+                                   tried_moves: set) -> List[Tuple[int, int, int, float]]:
     """
-    Get top-k model predictions for the current board state.
+    Get model predictions for the current board state, excluding tried moves.
     Returns list of (row, col, digit, q_value) sorted by Q-value descending.
     """
     # Encode board for model
@@ -156,7 +157,7 @@ def get_model_predictions(board: np.ndarray, model: DQN, device: torch.device, t
     with torch.no_grad():
         q_values = model(state_tensor).squeeze(0).cpu().numpy()
     
-    # Create action mask (only empty cells)
+    # Create action mask (only empty cells and not tried moves)
     mask = np.ones(729, dtype=bool)
     for i in range(81):
         row, col = i // 9, i % 9
@@ -164,12 +165,20 @@ def get_model_predictions(board: np.ndarray, model: DQN, device: torch.device, t
             # Mask out all actions for filled cells
             mask[i*9:(i+1)*9] = False
     
-    # Get top-k valid actions
+    # Mask out tried moves
+    for row, col, digit in tried_moves:
+        action = row * 81 + col * 9 + (digit - 1)
+        mask[action] = False
+    
+    # Get all valid actions sorted by Q-value
     masked_q = np.where(mask, q_values, -np.inf)
-    top_actions = np.argsort(masked_q)[-top_k:][::-1]
+    sorted_actions = np.argsort(masked_q)[::-1]
     
     predictions = []
-    for action in top_actions:
+    for action in sorted_actions:
+        if masked_q[action] == -np.inf:
+            break
+        
         cell = action // 9
         digit = (action % 9) + 1
         row, col = cell // 9, cell % 9
@@ -182,96 +191,106 @@ def get_model_predictions(board: np.ndarray, model: DQN, device: torch.device, t
     return predictions
 
 
-def solve_recursive(board: np.ndarray, model: DQN, device: torch.device, 
-                   depth: int = 0, max_depth: int = 100) -> Tuple[Optional[np.ndarray], bool, dict]:
+def solve_recursive(board: np.ndarray, model: SudokuDQN, device: torch.device, 
+                   depth: int, max_depth: int, max_attempts: int,
+                   stats: dict) -> Tuple[Optional[np.ndarray], bool]:
     """
-    Recursively solve the Sudoku puzzle using model-guided search with backtracking.
-    
-    Returns:
-        (solved_board, success, stats)
+    Recursively solve using iterative masking:
+    1. Try best guess
+    2. If fails, mask it out and try next best
+    3. Only backtrack when no more guesses available
     """
-    stats = {
-        'logical_moves': 0,
-        'model_queries': 0,
-        'backtracks': 0,
-        'max_depth': depth
-    }
-    
-    # Safety check for infinite recursion
+    # Safety checks
     if depth > max_depth:
-        return None, False, stats
+        return None, False
     
-    # Step 1: Apply logical deduction until no more progress
+    if stats['model_queries'] >= max_attempts:
+        return None, False
+    
+    # Step 1: Apply logical deduction
     while apply_logical_deduction(board):
         stats['logical_moves'] += 1
     
     # Step 2: Check if solved
     if is_complete(board):
-        return board.copy(), True, stats
+        return board.copy(), True
     
     # Step 3: Check for contradictions
     if has_contradiction(board):
         stats['backtracks'] += 1
-        return None, False, stats
+        return None, False
     
-    # Step 4: Query model for predictions
-    stats['model_queries'] += 1
-    predictions = get_model_predictions(board, model, device, top_k=5)
+    # Step 4: Try guesses iteratively with masking
+    tried_moves = set()
     
-    if not predictions:
-        # No valid moves available
-        stats['backtracks'] += 1
-        return None, False, stats
-    
-    # Step 5: Try each prediction with backtracking
-    for row, col, digit, q_value in predictions:
+    while stats['model_queries'] < max_attempts:
+        # Get best prediction (excluding tried moves)
+        stats['model_queries'] += 1
+        predictions = get_model_predictions_with_mask(board, model, device, tried_moves)
+        
+        if not predictions:
+            # No more valid moves at this level - backtrack to parent
+            stats['backtracks'] += 1
+            return None, False
+        
+        # Take the best prediction
+        row, col, digit, q_value = predictions[0]
+        move = (row, col, digit)
+        
+        # Mark this move as tried at this level
+        tried_moves.add(move)
+        
         # Create checkpoint
         checkpoint = board.copy()
         
         # Make the move
         board[row, col] = digit
         
-        # Recursive solve
-        result, success, sub_stats = solve_recursive(board, model, device, depth + 1, max_depth)
-        
-        # Merge stats
-        for key in ['logical_moves', 'model_queries', 'backtracks']:
-            stats[key] += sub_stats[key]
-        stats['max_depth'] = max(stats['max_depth'], sub_stats['max_depth'])
+        # Recursive solve (fresh tried_moves for next level)
+        result, success = solve_recursive(
+            board, model, device, depth + 1, max_depth, max_attempts, stats
+        )
         
         if success:
-            return result, True, stats
+            return result, True
         
-        # Backtrack: restore checkpoint
+        # This guess failed - restore checkpoint and try next
         board[:] = checkpoint
         stats['backtracks'] += 1
+        # Loop continues to try next best guess
     
-    # All predictions failed
-    return None, False, stats
+    # Exceeded max attempts
+    return None, False
 
 
-def solve_puzzle(board: np.ndarray, model: DQN, device: torch.device, 
-                max_depth: int = 100) -> Tuple[Optional[np.ndarray], bool, dict]:
+def solve_puzzle(board: np.ndarray, model: SudokuDQN, device: torch.device, 
+                max_depth: int = 100, max_attempts: int = 1000) -> Tuple[Optional[np.ndarray], bool, dict]:
     """
     Solve a Sudoku puzzle without knowing the solution.
     
     Args:
         board: 9x9 numpy array with 0 for empty cells
-        model: Trained DQN model
+        model: Trained SudokuDQN model
         device: torch device (cpu/cuda/mps)
         max_depth: Maximum recursion depth
+        max_attempts: Maximum number of model queries
     
     Returns:
         (solved_board, success, stats)
-        - solved_board: 9x9 array with solution (or None if failed)
-        - success: True if puzzle was solved
-        - stats: Dictionary with solving statistics
     """
-    # Work on a copy to avoid modifying input
+    # Work on a copy
     board_copy = board.copy()
     
+    # Initialize stats
+    stats = {
+        'logical_moves': 0,
+        'model_queries': 0,
+        'backtracks': 0,
+        'max_depth': 0
+    }
+    
     # Solve
-    result, success, stats = solve_recursive(board_copy, model, device, depth=0, max_depth=max_depth)
+    result, success = solve_recursive(board_copy, model, device, 0, max_depth, max_attempts, stats)
     
     return result, success, stats
 
@@ -289,30 +308,74 @@ def print_board(board: np.ndarray) -> None:
 
 
 if __name__ == "__main__":
-    # Demo: solve a puzzle
     import sys
+    import argparse
     from sudoku import generate_puzzle
+    
+    parser = argparse.ArgumentParser(
+        description="Solve Sudoku puzzles using a trained DQN model with constraint-based search",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  python solve.py                                      # Use default settings
+  python solve.py --num-clues 25 --max-attempts 2000  # Hard puzzle, allow more attempts
+  python solve.py --checkpoint checkpoints/best.pt    # Use specific checkpoint
+  python solve.py --help                              # Show this help message
+        """
+    )
+    parser.add_argument(
+        '--checkpoint',
+        type=str,
+        default='checkpoints/latest.pt',
+        help='Path to model checkpoint (default: checkpoints/latest.pt)'
+    )
+    parser.add_argument(
+        '--num-clues',
+        type=int,
+        default=30,
+        help='Number of clues in the puzzle (default: 30, range: 17-81)'
+    )
+    parser.add_argument(
+        '--max-attempts',
+        type=int,
+        default=1000,
+        help='Maximum number of model queries before giving up (default: 1000)'
+    )
+    parser.add_argument(
+        '--max-depth',
+        type=int,
+        default=100,
+        help='Maximum recursion depth (default: 100)'
+    )
+    
+    args = parser.parse_args()
+    
+    # Validate
+    if args.num_clues < 17 or args.num_clues > 81:
+        print(f"Error: num-clues must be between 17 and 81, got {args.num_clues}")
+        sys.exit(1)
+    
+    if args.max_attempts < 1:
+        print(f"Error: max-attempts must be at least 1, got {args.max_attempts}")
+        sys.exit(1)
     
     # Setup
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
-    model = DQN().to(device)
+    model = SudokuDQN().to(device)
     
     # Load checkpoint
-    checkpoint_path = "checkpoints/latest.pt"
-    if len(sys.argv) > 1:
-        checkpoint_path = sys.argv[1]
-    
-    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
+    checkpoint = torch.load(args.checkpoint, map_location=device, weights_only=True)
     model.load_state_dict(checkpoint['policy_net'])
     model.eval()
     
-    print(f"Loaded model from {checkpoint_path}")
+    print(f"Loaded model from {args.checkpoint}")
     print(f"Device: {device}")
+    print(f"Settings: {args.num_clues} clues, max {args.max_attempts} attempts, max depth {args.max_depth}")
     print()
     
-    # Generate a puzzle
-    num_clues = 30  # Hard puzzle
-    solution, puzzle = generate_puzzle(num_clues)
+    # Generate puzzle
+    puzzle_obj, solution_obj = generate_puzzle(size=9, num_clues=args.num_clues)
+    puzzle = np.array([[puzzle_obj.get(r, c) for c in range(9)] for r in range(9)])
     
     print("Puzzle:")
     print_board(puzzle)
@@ -320,7 +383,7 @@ if __name__ == "__main__":
     
     # Solve
     print("Solving...")
-    solved, success, stats = solve_puzzle(puzzle, model, device)
+    solved, success, stats = solve_puzzle(puzzle, model, device, max_depth=args.max_depth, max_attempts=args.max_attempts)
     
     print()
     if success:
@@ -331,11 +394,9 @@ if __name__ == "__main__":
         print(f"  Logical moves: {stats['logical_moves']}")
         print(f"  Model queries: {stats['model_queries']}")
         print(f"  Backtracks: {stats['backtracks']}")
-        print(f"  Max depth: {stats['max_depth']}")
     else:
         print("✗ Failed to solve")
         print(f"Stats:")
         print(f"  Logical moves: {stats['logical_moves']}")
         print(f"  Model queries: {stats['model_queries']}")
         print(f"  Backtracks: {stats['backtracks']}")
-        print(f"  Max depth: {stats['max_depth']}")

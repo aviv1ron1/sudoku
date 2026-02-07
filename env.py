@@ -1,6 +1,32 @@
 import torch
+import numpy as np
 from typing import Tuple, List, Dict, Any
 from sudoku import Puzzle, generate_puzzle
+
+
+def one_hot_encode(board: np.ndarray) -> np.ndarray:
+    """
+    One-hot encode a Sudoku board.
+    
+    Args:
+        board: 9x9 numpy array with 0 for empty cells, 1-9 for digits
+    
+    Returns:
+        Numpy array of shape (10, 9, 9):
+        - Channel 0: empty cells (1 where cell is 0)
+        - Channels 1-9: digit presence (channel d is 1 where cell value is d)
+    """
+    state = np.zeros((10, 9, 9), dtype=np.float32)
+    
+    for r in range(9):
+        for c in range(9):
+            val = board[r, c]
+            if val == 0:
+                state[0, r, c] = 1.0
+            else:
+                state[val, r, c] = 1.0
+    
+    return state
 
 
 class SudokuEnv:
