@@ -2,6 +2,17 @@
 Started: Sat Feb  7 15:36:19 IST 2026
 ---
 
+## Codebase Patterns
+- Constraint masking in get_valid_actions() uses _violates_constraints() helper to filter out invalid digits
+- End-on-wrong termination: wrong placements return done=True, board stays unchanged
+- Double DQN: policy_net selects actions, target_net evaluates them to reduce Q-value overestimation
+- Gradient clipping at 1.0 after loss.backward() stabilizes training
+- Smoke tests in env.py validate environment behavior
+- Training validation: uv run python train.py train -n 10
+- Type checking: uv run mypy <file>.py
+
+---
+
 ## 2026-02-07 13:37 - US-001
 - Implemented constraint-based action masking in get_valid_actions()
 - Modified env.py to filter out digits that violate Sudoku row/col/box constraints
@@ -27,4 +38,19 @@ Started: Sat Feb  7 15:36:19 IST 2026
   - End-on-wrong is now viable again - retry approach was causing brute-force solves
   - Smoke test validates that wrong placements end episode (done=True) and board stays unchanged
   - Correct placements still work normally with +1.0 reward and +10 solve bonus
+---
+
+## 2026-02-07 13:39 - US-003
+- Implemented Double DQN in train.py to reduce Q-value overestimation
+- Changed target Q-value computation: policy_net selects best actions, target_net evaluates them
+- Added gradient clipping (1.0) after loss.backward() to stabilize training
+- Training runs successfully with 10 episodes test
+- Files changed: train.py
+- **Learnings for future iterations:**
+  - Double DQN splits action selection (policy_net.argmax) from evaluation (target_net.gather)
+  - This prevents overestimation bias that occurs in vanilla DQN
+  - Gradient clipping goes after loss.backward() and before optimizer.step()
+  - torch.nn.utils.clip_grad_norm_(policy_net.parameters(), 1.0) is the correct API
+  - Training validation with uv run python train.py train -n 10 confirms no errors
+  - Type checking with mypy passes
 ---
