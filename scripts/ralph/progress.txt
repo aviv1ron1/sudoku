@@ -58,3 +58,76 @@ Started: Sat Feb  7 11:38:49 IST 2026
 - The buffer stores raw tensors, not numpy arrays - keeps everything in PyTorch ecosystem
 - Device is passed at initialization and used consistently for all sampled tensors
 ---
+
+
+
+## 2026-02-07 09:52 - US-004
+- Implemented DQN training loop in train.py with train_dqn() function
+- Policy network and target network (both SudokuDQN instances) initialized and moved to device
+- Epsilon-greedy action selection with decay: starts at 1.0, decays by 0.995 per episode to minimum 0.05
+- Action masking applied: only valid actions (empty cells) considered during both exploration and exploitation
+- TD loss computed as MSE between Q_policy(s,a) and r + gamma * max Q_target(s', a')
+- Target network synced every 10 episodes via load_state_dict()
+- Training runs successfully for 100 episodes without errors
+- Files changed: train.py, prd.json
+- Smoke test passes: verified training runs for 100 episodes, epsilon decay works, target network updates
+- Typecheck passes with mypy
+
+**Learnings for future iterations:**
+- Action masking is critical: mask invalid actions with float('-inf') before argmax to ensure only valid actions selected
+- Use gather() to extract Q-values for specific actions: q_values.gather(1, actions.unsqueeze(1)).squeeze(1)
+- Target network must be in eval mode (target_net.eval()) and use torch.no_grad() for target Q-value computation
+- Training starts after min_buffer_size samples collected (default 1000) to ensure stable learning
+- Episode loop structure: reset env → collect experience → train on batch → update target network periodically
+- The training function is modular with configurable hyperparameters (epsilon decay, learning rate, buffer size, etc.)
+- Run training with: uv run python train.py train
+---
+
+
+
+## 2026-02-07 09:54 - US-005
+- Implemented curriculum learning in train.py
+- Training starts with 75 clues (6 empty cells) and progressively decreases to minimum 25 clues
+- Tracks solve rate over last 50 episodes using deque with maxlen
+- When solve rate >= 90%, num_clues decreases by 1 and tracking window resets
+- Difficulty changes printed to console with clear visual separator (60 '=' characters)
+- Progress output now includes current difficulty level and solve rate percentage
+- Files changed: train.py, prd.json
+- Training runs successfully with curriculum logic active
+- Typecheck passes with mypy
+
+**Learnings for future iterations:**
+- Curriculum learning uses deque(maxlen=curriculum_window) to track recent episode outcomes (solved/not solved)
+- When difficulty increases (num_clues decreases), clear the tracking window to start fresh at new difficulty level
+- Function signature updated: num_clues_start, num_clues_min, curriculum_window, curriculum_threshold parameters
+- Difficulty adjustment happens after epsilon decay and before target network update
+- Progress output enhanced to show: difficulty level, solve rate percentage alongside existing metrics
+- The curriculum system is fully configurable via function parameters (window size, threshold, min/max clues)
+- Visual feedback for difficulty changes helps track training progression
+---
+
+
+
+## 2026-02-07 09:56 - US-006
+- Implemented JSONL training logger in train.py
+- Each training step appends one JSON line to logs/train.jsonl with all required fields
+- Log directory created automatically using Path.mkdir(parents=True, exist_ok=True)
+- Log file path configurable via log_path parameter (defaults to "logs/train.jsonl")
+- Each log entry contains: episode, step, difficulty, epsilon, board (flat array), givens (flat bool array), action (cell + digit), correct, reward, done, solved
+- Board and givens extracted from Puzzle.cells structure (iterating over cells to get value and given attributes)
+- Log file opened in append mode and flushed after each write for real-time logging
+- Log file properly closed at end of training
+- Files changed: train.py, prd.json, logs/train.jsonl (example log)
+- Training runs successfully with logging enabled (verified 601 log entries for 100 episodes)
+- Typecheck passes with mypy
+
+**Learnings for future iterations:**
+- JSONL logging uses json.dumps() + '\n' for each entry, with file.flush() for real-time writes
+- Puzzle class stores data in cells attribute (list of lists of Cell objects), not board/givens arrays
+- Extract board/givens by iterating: for row in puzzle.cells: for cell in row: cell.value, cell.given
+- Action decoding: cell = action // 9, digit = (action % 9) + 1
+- Log file opened in append mode ('a') to preserve logs across multiple training runs
+- Path.mkdir(parents=True, exist_ok=True) creates nested directories safely
+- Optional[str] type hint for log_path parameter allows None to disable logging
+- Always close file handles at end of training to ensure data is flushed to disk
+---
