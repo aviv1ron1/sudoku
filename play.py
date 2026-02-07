@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import os
+import time
 from pathlib import Path
 
 import torch
@@ -10,20 +12,71 @@ from env import SudokuEnv
 from model import SudokuDQN
 
 
+RESET = "\033[0m"
+DIM = "\033[2m"
+GREEN = "\033[32m"
+RED = "\033[31m"
+BOLD = "\033[1m"
+
+
+def render_board(puzzle, solution=None, last_action=None, last_correct=None):
+    """Render the Sudoku board to the terminal with colors.
+
+    Colors: dim=given, green=correct fill, red=wrong fill, bold=last move.
+    """
+    lines = []
+    lines.append("  +---------+---------+---------+")
+
+    last_r = last_c = -1
+    if last_action is not None:
+        last_r = last_action // 9 // 9
+        last_c = (last_action // 9) % 9
+
+    for r in range(9):
+        if r > 0 and r % 3 == 0:
+            lines.append("  +---------+---------+---------+")
+        row_str = "  |"
+        for c in range(9):
+            if c > 0 and c % 3 == 0:
+                row_str += "|"
+            cell = puzzle.cells[r][c]
+            val = cell.value
+            display = str(val) if val != 0 else "."
+
+            if r == last_r and c == last_c and last_correct is not None:
+                color = GREEN + BOLD if last_correct else RED + BOLD
+            elif cell.given:
+                color = DIM
+            elif val != 0:
+                color = GREEN
+            else:
+                color = ""
+
+            row_str += f" {color}{display}{RESET if color else ''} "
+        row_str += "|"
+        lines.append(row_str)
+    lines.append("  +---------+---------+---------+")
+    return "\n".join(lines)
+
+
 def play_puzzle(
     num_clues: int,
     model_path: str,
     output_path: str,
     max_steps: int = 200,
+    live: bool = False,
+    delay: float = 0.3,
 ) -> None:
     """
     Run a trained model on a single puzzle and log to JSONL.
-    
+
     Args:
         num_clues: Number of clues in the puzzle
         model_path: Path to checkpoint .pt file
         output_path: Path to output .jsonl file
         max_steps: Maximum number of steps (default 200)
+        live: Show the board updating in real-time
+        delay: Seconds between moves in live mode
     """
     # Detect device
     if torch.cuda.is_available():
@@ -60,19 +113,34 @@ def play_puzzle(
     output_file = Path(output_path)
     output_file.parent.mkdir(parents=True, exist_ok=True)
     
+    # Show initial board in live mode
+    if live and env.puzzle is not None:
+        print("\033[2J\033[H")  # clear screen
+        print(f"Puzzle: {num_clues} clues | Model: {Path(model_path).stem}\n")
+        print(render_board(env.puzzle))
+        print(f"\n  Correct: 0  Wrong: 0  Steps: 0")
+        time.sleep(delay * 3)
+
     # Open log file
     with open(output_path, 'w') as log_file:
         print(f"Logging to: {output_path}")
-        
+
         # Run episode
         episode_reward = 0.0
         episode_steps = 0
         solved = False
         correct_count = 0
+        wrong_count = 0
+        
+        # Track invalid actions (wrong guesses) to mask them out
+        invalid_actions = set()
         
         for step in range(max_steps):
             # Get valid actions (action masking)
             valid_actions = env.get_valid_actions()
+            
+            # Remove invalid actions (wrong guesses) from valid actions
+            valid_actions = [a for a in valid_actions if a not in invalid_actions]
             
             if not valid_actions:
                 # No valid actions left
@@ -96,12 +164,46 @@ def play_puzzle(
             episode_reward += reward
             episode_steps += 1
             
-            if info.get('correct', False):
+            # Check if the guess was correct
+            is_correct = info.get('correct', False)
+            
+            if is_correct:
                 correct_count += 1
+            else:
+                # Wrong guess - remove it from board and mask this action
+                wrong_count += 1
+                invalid_actions.add(action)
+                
+                # Decode action to get cell position
+                action_cell = action // 9
+                row = action_cell // 9
+                col = action_cell % 9
+                
+                # Remove the wrong guess from the board
+                if env.puzzle is not None:
+                    env.puzzle.cells[row][col].value = 0
+                
+                # Update state to reflect the removed digit
+                next_state = env._encode_board(env.puzzle)
+                
+                # Don't stop on wrong guess - continue playing
+                done = False
+                
+                print(f"Step {step}: Wrong guess at ({row},{col}), continuing...")
             
             if info.get('solved', False):
                 solved = True
-            
+
+            # Live display
+            if live and env.puzzle is not None:
+                print("\033[2J\033[H")  # clear screen
+                print(f"Puzzle: {num_clues} clues | Model: {Path(model_path).stem}\n")
+                print(render_board(env.puzzle, last_action=action, last_correct=is_correct))
+                print(f"\n  Correct: {correct_count}  Wrong: {wrong_count}  Steps: {episode_steps}")
+                if solved:
+                    print(f"\n  {GREEN}{BOLD}SOLVED!{RESET}")
+                time.sleep(delay)
+
             # Log step to JSONL file
             if env.puzzle is not None:
                 # Decode action to cell and digit
@@ -150,6 +252,8 @@ def play_puzzle(
         print(f"Solved: {'YES' if solved else 'NO'}")
         print(f"Steps taken: {episode_steps}")
         print(f"Total reward: {episode_reward:.1f}")
+        print(f"Correct guesses: {correct_count}")
+        print(f"Wrong guesses: {wrong_count}")
         print(f"Accuracy: {accuracy:.1f}% ({correct_count}/{episode_steps} correct)")
         print("="*60)
 
@@ -182,12 +286,25 @@ if __name__ == "__main__":
         default=200,
         help="Maximum number of steps (default: 200)"
     )
-    
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="Watch the model solve the puzzle in real-time"
+    )
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=0.3,
+        help="Seconds between moves in live mode (default: 0.3)"
+    )
+
     args = parser.parse_args()
-    
+
     play_puzzle(
         num_clues=args.clues,
         model_path=args.model,
         output_path=args.output,
         max_steps=args.max_steps,
+        live=args.live,
+        delay=args.delay,
     )
