@@ -5,6 +5,11 @@ from collections import deque
 from typing import Tuple
 
 import torch
+import torch.nn as nn
+import torch.optim as optim
+
+from model import SudokuDQN
+from env import SudokuEnv
 
 
 class ReplayBuffer:
@@ -139,3 +144,224 @@ if __name__ == "__main__":
     assert len(buffer_small) == 5, "Buffer should be capped at capacity"
     
     print("\n✓ All smoke tests passed!")
+
+
+
+def train_dqn(
+    num_episodes: int = 1000,
+    batch_size: int = 32,
+    gamma: float = 0.99,
+    epsilon_start: float = 1.0,
+    epsilon_end: float = 0.05,
+    epsilon_decay: float = 0.995,
+    learning_rate: float = 1e-4,
+    target_update_freq: int = 10,
+    buffer_capacity: int = 10000,
+    min_buffer_size: int = 1000,
+    num_clues: int = 75,
+    max_steps: int = 100
+) -> None:
+    """
+    Train DQN agent to solve Sudoku puzzles.
+    
+    Args:
+        num_episodes: Number of episodes to train
+        batch_size: Batch size for training
+        gamma: Discount factor
+        epsilon_start: Initial exploration rate
+        epsilon_end: Final exploration rate
+        epsilon_decay: Epsilon decay rate per episode
+        learning_rate: Learning rate for optimizer
+        target_update_freq: Episodes between target network updates
+        buffer_capacity: Replay buffer capacity
+        min_buffer_size: Minimum buffer size before training starts
+        num_clues: Number of clues in generated puzzles
+        max_steps: Maximum steps per episode
+    """
+    # Detect device
+    if torch.cuda.is_available():
+        device = torch.device("cuda")
+    elif torch.backends.mps.is_available():
+        device = torch.device("mps")
+    else:
+        device = torch.device("cpu")
+    print(f"Using device: {device}")
+    
+    # Initialize environment
+    env = SudokuEnv()
+    
+    # Initialize networks
+    policy_net = SudokuDQN().to(device)
+    target_net = SudokuDQN().to(device)
+    target_net.load_state_dict(policy_net.state_dict())
+    target_net.eval()  # Target network is always in eval mode
+    
+    # Initialize optimizer and loss
+    optimizer = optim.Adam(policy_net.parameters(), lr=learning_rate)
+    criterion = nn.MSELoss()
+    
+    # Initialize replay buffer
+    replay_buffer = ReplayBuffer(capacity=buffer_capacity, device=device)
+    
+    # Training state
+    epsilon = epsilon_start
+    
+    print(f"\nStarting training for {num_episodes} episodes...")
+    print(f"Epsilon: {epsilon_start} -> {epsilon_end} (decay: {epsilon_decay})")
+    print(f"Difficulty: {num_clues} clues\n")
+    
+    for episode in range(num_episodes):
+        # Reset environment
+        state = env.reset(num_clues=num_clues)
+        episode_reward = 0.0
+        episode_steps = 0
+        solved = False
+        
+        for step in range(max_steps):
+            # Get valid actions (action masking)
+            valid_actions = env.get_valid_actions()
+            
+            if not valid_actions:
+                # No valid actions left (board is full)
+                break
+            
+            # Epsilon-greedy action selection with masking
+            if random.random() < epsilon:
+                # Exploration: random valid action
+                action = random.choice(valid_actions)
+            else:
+                # Exploitation: best valid action according to Q-values
+                with torch.no_grad():
+                    state_batch = state.unsqueeze(0)  # Add batch dimension
+                    q_values = policy_net(state_batch).squeeze(0)  # (729,)
+                    
+                    # Mask invalid actions with very negative values
+                    masked_q_values = torch.full((729,), float('-inf'), device=device)
+                    masked_q_values[valid_actions] = q_values[valid_actions]
+                    
+                    # Select action with highest Q-value among valid actions
+                    action = int(masked_q_values.argmax().item())
+            
+            # Take action
+            next_state, reward, done, info = env.step(action)
+            episode_reward += reward
+            episode_steps += 1
+            
+            if info.get('solved', False):
+                solved = True
+            
+            # Store transition in replay buffer
+            replay_buffer.push(state, action, reward, next_state, done)
+            
+            # Move to next state
+            state = next_state
+            
+            # Train if buffer has enough samples
+            if len(replay_buffer) >= min_buffer_size:
+                # Sample batch from replay buffer
+                states, actions, rewards, next_states, dones = replay_buffer.sample(batch_size)
+                
+                # Compute current Q-values: Q(s, a)
+                current_q_values = policy_net(states)  # (batch, 729)
+                current_q_values = current_q_values.gather(1, actions.unsqueeze(1)).squeeze(1)  # (batch,)
+                
+                # Compute target Q-values: r + gamma * max_a' Q_target(s', a')
+                with torch.no_grad():
+                    next_q_values = target_net(next_states)  # (batch, 729)
+                    max_next_q_values = next_q_values.max(1)[0]  # (batch,)
+                    target_q_values = rewards + gamma * max_next_q_values * (1 - dones)
+                
+                # Compute loss
+                loss = criterion(current_q_values, target_q_values)
+                
+                # Optimize
+                optimizer.zero_grad()
+                loss.backward()
+                optimizer.step()
+            
+            if done:
+                break
+        
+        # Decay epsilon
+        epsilon = max(epsilon_end, epsilon * epsilon_decay)
+        
+        # Update target network
+        if (episode + 1) % target_update_freq == 0:
+            target_net.load_state_dict(policy_net.state_dict())
+            print(f"Episode {episode + 1}: Target network updated")
+        
+        # Print progress
+        if (episode + 1) % 10 == 0:
+            print(f"Episode {episode + 1}/{num_episodes} | "
+                  f"Steps: {episode_steps} | "
+                  f"Reward: {episode_reward:.1f} | "
+                  f"Solved: {solved} | "
+                  f"Epsilon: {epsilon:.3f} | "
+                  f"Buffer: {len(replay_buffer)}")
+    
+    print("\nTraining complete!")
+
+
+if __name__ == "__main__":
+    # Check if we're running the smoke test or training
+    import sys
+    
+    if len(sys.argv) > 1 and sys.argv[1] == "train":
+        # Run training
+        train_dqn(num_episodes=100, num_clues=75)
+    else:
+        # Run smoke test for ReplayBuffer
+        print("Running ReplayBuffer smoke test...")
+        
+        # Detect device
+        if torch.cuda.is_available():
+            device = torch.device("cuda")
+        elif torch.backends.mps.is_available():
+            device = torch.device("mps")
+        else:
+            device = torch.device("cpu")
+        print(f"Using device: {device}")
+        
+        # Create buffer
+        buffer = ReplayBuffer(capacity=1000, device=device)
+        
+        # Add some transitions
+        for i in range(10):
+            state = torch.randn(10, 9, 9)
+            action = i * 10
+            reward = float(i)
+            next_state = torch.randn(10, 9, 9)
+            done = i == 9
+            buffer.push(state, action, reward, next_state, done)
+        
+        print(f"Buffer size after 10 pushes: {len(buffer)}")
+        assert len(buffer) == 10, "Buffer should contain 10 transitions"
+        
+        # Sample a batch
+        batch_size = 4
+        states, actions, rewards, next_states, dones = buffer.sample(batch_size)
+        
+        print(f"Sampled batch shapes:")
+        print(f"  states: {states.shape}")
+        print(f"  actions: {actions.shape}")
+        print(f"  rewards: {rewards.shape}")
+        print(f"  next_states: {next_states.shape}")
+        print(f"  dones: {dones.shape}")
+        
+        assert states.shape == (batch_size, 10, 9, 9), f"Expected states shape (4, 10, 9, 9), got {states.shape}"
+        assert actions.shape == (batch_size,), f"Expected actions shape (4,), got {actions.shape}"
+        assert rewards.shape == (batch_size,), f"Expected rewards shape (4,), got {rewards.shape}"
+        assert next_states.shape == (batch_size, 10, 9, 9), f"Expected next_states shape (4, 10, 9, 9), got {next_states.shape}"
+        assert dones.shape == (batch_size,), f"Expected dones shape (4,), got {dones.shape}"
+        
+        # Test capacity limit
+        buffer_small = ReplayBuffer(capacity=5, device=device)
+        for i in range(10):
+            state = torch.randn(10, 9, 9)
+            buffer_small.push(state, i, float(i), state, False)
+        
+        print(f"Small buffer size after 10 pushes (capacity=5): {len(buffer_small)}")
+        assert len(buffer_small) == 5, "Buffer should be capped at capacity"
+        
+        print("\n✓ All smoke tests passed!")
+        print("\nTo run training, use: uv run python train.py train")

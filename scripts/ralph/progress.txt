@@ -19,3 +19,42 @@ Started: Sat Feb  7 11:38:49 IST 2026
 - The model uses one-hot encoding for board state: channel 0 for empty cells, channels 1-9 for digits
 - Receptive field grows across conv layers: 3×3 → 5×5 → 7×7 → 9×9 (covers full board)
 ---
+
+## 2026-02-07 09:48 - US-002
+- Implemented SudokuEnv gym-like environment in env.py
+- reset(num_clues) generates puzzle using generate_puzzle() from sudoku.py and returns one-hot encoded state (10, 9, 9)
+- step(action) decodes action 0-728 to (row, col, digit), places digit, returns (next_state, reward, done, info)
+- Reward scheme: +1 correct, -1 wrong, +10 completion bonus
+- get_valid_actions() returns list of valid action indices for empty cells only
+- Device auto-detection: CUDA > MPS > CPU (detected MPS on M1 Max)
+- Files changed: env.py, prd.json
+- Smoke test passes: verified state shape, valid actions count (54 for 75 clues), step mechanics
+- Typecheck passes with mypy
+
+**Learnings for future iterations:**
+- Action encoding: action = row * 81 + col * 9 + (digit - 1), where digit is 1-9
+- Action space is 729 (81 cells × 9 digits), but only actions for empty cells are valid
+- The environment stores both puzzle (current state) and solution (for reward calculation)
+- One-hot encoding uses channel 0 for empty cells, channels 1-9 for digit presence
+- Device is auto-detected once at initialization and all tensors are created on that device
+- The Puzzle class from sudoku.py has get(r,c) and set(r,c,val,given) methods
+- generate_puzzle() returns (puzzle, solution) tuple
+---
+
+
+## 2026-02-07 09:50 - US-003
+- Implemented ReplayBuffer class in train.py
+- Fixed-size buffer using collections.deque with maxlen for automatic FIFO behavior
+- push() method stores (state, action, reward, next_state, done) tuples
+- sample() method returns batched tensors on correct device: states (batch, 10, 9, 9), actions (batch,), rewards (batch,), next_states (batch, 10, 9, 9), dones (batch,)
+- Files changed: train.py, prd.json
+- Smoke test passes: verified buffer capacity limit, sampling mechanics, tensor shapes and device placement
+- Typecheck passes with mypy
+
+**Learnings for future iterations:**
+- ReplayBuffer uses deque with maxlen for automatic capacity management (oldest dropped when full)
+- All tensors are created on the device passed to the buffer constructor
+- sample() stacks individual state tensors into batched tensors for efficient training
+- The buffer stores raw tensors, not numpy arrays - keeps everything in PyTorch ecosystem
+- Device is passed at initialization and used consistently for all sampled tensors
+---
