@@ -41,3 +41,16 @@
   - Step buttons stop playback to allow manual navigation
   - Playback automatically stops when reaching the last step
 ---
+
+## 2026-02-07 11:41 - US-004
+- Implemented step info panel showing all metadata for each training step
+- Files changed: frontend/replay.html
+- **Learnings for future iterations:**
+  - Info panel uses CSS grid for responsive layout (auto-fit, minmax pattern)
+  - Display episode number, step in episode, total step index, difficulty, epsilon, reward, action details
+  - Action formatted as "Cell (row, col) → Digit N" for clarity
+  - Correct/wrong indicator uses color-coded checkmark/X symbols
+  - Episode status shows badges: "In Progress", "Episode Ended", "Puzzle Solved"
+  - Reward display uses color coding: green for positive, red for negative
+  - Info panel updates automatically on every step change via displayStep function
+---
