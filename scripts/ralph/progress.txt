@@ -1,3 +1,21 @@
 # Ralph Progress Log
 Started: Sat Feb  7 11:38:49 IST 2026
 ---
+
+## 2026-02-07 09:45 - US-001
+- Implemented SudokuDQN CNN model in model.py
+- Architecture: 4 Conv2d layers (10→64→128→128→64) with 3x3 kernels and padding=1
+- Followed by flatten and 2 fully connected layers (5184→729→729)
+- Total parameters: ~4.6M
+- Files changed: model.py, pyproject.toml, uv.lock, .gitignore (mypy cache)
+- Added torch and mypy dependencies via uv
+- Smoke test passes: verified output shape (1, 729) for input (1, 10, 9, 9)
+- Typecheck passes with mypy
+
+**Learnings for future iterations:**
+- This project uses `uv` for dependency management (not pip)
+- Run Python scripts with `uv run python <script>`
+- Mypy typecheck command: `uv run mypy <file>` (without --strict flag to avoid timeout)
+- The model uses one-hot encoding for board state: channel 0 for empty cells, channels 1-9 for digits
+- Receptive field grows across conv layers: 3×3 → 5×5 → 7×7 → 9×9 (covers full board)
+---
