@@ -30,6 +30,48 @@
             margin-bottom: 15px;
         }
         
+        .playback-controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        
+        .playback-controls button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            background-color: #2196F3;
+            color: white;
+        }
+        
+        .playback-controls button:hover:not(:disabled) {
+            background-color: #0b7dda;
+        }
+        
+        .playback-controls button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        
+        .speed-control {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .speed-control input[type="range"] {
+            width: 150px;
+        }
+        
+        .speed-control label {
+            font-size: 14px;
+            color: #666;
+        }
+        
         #loadButton {
             background-color: #4CAF50;
             color: white;
@@ -146,6 +188,20 @@
         </div>
         
         <div id="status" class="status"></div>
+        
+        <div class="playback-controls">
+            <button id="stepBackBtn" disabled>◀ Step Back</button>
+            <button id="playBtn" disabled>▶ Play</button>
+            <button id="pauseBtn" disabled>⏸ Pause</button>
+            <button id="stopBtn" disabled>⏹ Stop</button>
+            <button id="stepForwardBtn" disabled>Step Forward ▶</button>
+            
+            <div class="speed-control">
+                <label for="speedSlider">Speed:</label>
+                <input type="range" id="speedSlider" min="50" max="2000" value="500" step="50" disabled>
+                <span id="speedValue">500ms</span>
+            </div>
+        </div>
     </div>
     
     <div class="main-content">
@@ -160,11 +216,22 @@
         let trainingSteps = [];
         let episodes = new Set();
         let currentStepIndex = 0;
+        let playbackInterval = null;
+        let playbackSpeed = 500; // milliseconds
         
         const loadButton = document.getElementById('loadButton');
         const fileInput = document.getElementById('fileInput');
         const statusDiv = document.getElementById('status');
         const boardTable = document.getElementById('sudokuBoard');
+        
+        // Playback controls
+        const stepBackBtn = document.getElementById('stepBackBtn');
+        const playBtn = document.getElementById('playBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const stepForwardBtn = document.getElementById('stepForwardBtn');
+        const speedSlider = document.getElementById('speedSlider');
+        const speedValue = document.getElementById('speedValue');
         
         // Trigger file picker when button is clicked
         loadButton.addEventListener('click', () => {
@@ -225,6 +292,7 @@
                 // Display the first step
                 if (trainingSteps.length > 0) {
                     displayStep(0);
+                    enableControls();
                 }
                 
             } catch (error) {
@@ -318,6 +386,86 @@
             const step = trainingSteps[index];
             renderBoard(step);
         }
+        
+        function enableControls() {
+            stepBackBtn.disabled = false;
+            playBtn.disabled = false;
+            pauseBtn.disabled = false;
+            stopBtn.disabled = false;
+            stepForwardBtn.disabled = false;
+            speedSlider.disabled = false;
+        }
+        
+        function disableControls() {
+            stepBackBtn.disabled = true;
+            playBtn.disabled = true;
+            pauseBtn.disabled = true;
+            stopBtn.disabled = true;
+            stepForwardBtn.disabled = true;
+            speedSlider.disabled = true;
+        }
+        
+        function startPlayback() {
+            if (playbackInterval) return; // Already playing
+            
+            playbackInterval = setInterval(() => {
+                if (currentStepIndex < trainingSteps.length - 1) {
+                    displayStep(currentStepIndex + 1);
+                } else {
+                    stopPlayback();
+                }
+            }, playbackSpeed);
+        }
+        
+        function stopPlayback() {
+            if (playbackInterval) {
+                clearInterval(playbackInterval);
+                playbackInterval = null;
+            }
+        }
+        
+        function resetPlayback() {
+            stopPlayback();
+            displayStep(0);
+        }
+        
+        // Event listeners for playback controls
+        playBtn.addEventListener('click', () => {
+            startPlayback();
+        });
+        
+        pauseBtn.addEventListener('click', () => {
+            stopPlayback();
+        });
+        
+        stopBtn.addEventListener('click', () => {
+            resetPlayback();
+        });
+        
+        stepForwardBtn.addEventListener('click', () => {
+            if (currentStepIndex < trainingSteps.length - 1) {
+                stopPlayback();
+                displayStep(currentStepIndex + 1);
+            }
+        });
+        
+        stepBackBtn.addEventListener('click', () => {
+            if (currentStepIndex > 0) {
+                stopPlayback();
+                displayStep(currentStepIndex - 1);
+            }
+        });
+        
+        speedSlider.addEventListener('input', (e) => {
+            playbackSpeed = parseInt(e.target.value);
+            speedValue.textContent = `${playbackSpeed}ms`;
+            
+            // If currently playing, restart with new speed
+            if (playbackInterval) {
+                stopPlayback();
+                startPlayback();
+            }
+        });
     </script>
 </body>
 </html>
