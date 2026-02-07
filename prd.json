@@ -1,52 +1,39 @@
 {
   "project": "SudokuRL",
-  "baseBranch": "benchmarks",
-  "branchName": "ralph/benchmark",
-  "description": "Add benchmark_create.py to generate and save reusable puzzle sets, and benchmark_run.py to evaluate a single model checkpoint against a saved benchmark and output aggregate stats as CSV",
+  "baseBranch": "random_clues",
+  "branchName": "ralph/random-clues",
+  "description": "Modify the curriculum learning in train.py so that each episode samples a random number of clues from a range (frontier to start), instead of always training at the current difficulty. Also make promotion more aggressive since the model continuously practices easier puzzles.",
   "userStories": [
     {
       "id": "US-001",
-      "title": "Create and save a benchmark puzzle set",
-      "description": "As a user, I want to generate a difficulty-filtered benchmark puzzle set and save it to disk so I can reuse it across multiple model evaluations over time.",
+      "title": "Randomize puzzle difficulty each episode",
+      "description": "As a user, I want each training episode to sample a random number of clues from a range between the current frontier difficulty and the starting difficulty, so the model doesn't forget how to solve easier puzzles while learning harder ones.",
       "acceptanceCriteria": [
-        "benchmark_create.py accepts CLI arguments: --output (required, path to save the benchmark file, e.g. benchmarks/hard30.json), --num-puzzles (required), --num-clues (required), --seed (default 42)",
-        "Puzzles are generated using generate_puzzle from sudoku.py",
-        "Each puzzle is filtered: puzzles that are fully solvable by logical deduction alone (naked singles + hidden singles) are discarded and regenerated",
-        "A puzzle passes the filter if apply_logical_deduction exhausts without completing the board (still empty cells remaining after all deductions)",
-        "The same random seed produces the same puzzle set for reproducibility",
-        "The benchmark is saved as a JSON file with structure: {\"config\": {\"num_puzzles\": N, \"num_clues\": N, \"seed\": N}, \"puzzles\": [{\"board\": [[81 ints]], \"solution\": [[81 ints]]}, ...]}",
-        "board is the puzzle (0 for empty cells) as a list of 9 lists of 9 ints, solution is the complete solved board in the same format",
-        "Prints to stdout: how many puzzles were generated, how many were filtered out, and the output path",
-        "Creates parent directories for the output path if they don't exist",
-        "Example usage: uv run python benchmark_create.py --output benchmarks/hard30.json --num-puzzles 50 --num-clues 30"
+        "In train_dqn, instead of always using num_clues for env.reset(), each episode samples a random clue count from the range [num_clues, num_clues_start] (inclusive on both ends)",
+        "The sampling is uniform random using random.randint(num_clues, num_clues_start)",
+        "num_clues still tracks the frontier (hardest difficulty unlocked so far) and still decreases via the existing curriculum promotion logic",
+        "The solve rate window (recent_solves) is only updated for episodes at the frontier difficulty (where sampled clues == num_clues), since easier puzzles shouldn't count toward promotion",
+        "The JSONL log records the actual sampled clue count used for that episode (the 'difficulty' field), not the frontier",
+        "The print/log output at episode milestones shows both the frontier num_clues and the sampled clue count for that episode",
+        "Add a new parameter clue_range_enabled: bool = True (default True) to train_dqn, with a corresponding --no-clue-range CLI flag that disables this and falls back to the old fixed-difficulty behavior",
+        "When clue_range_enabled is False, behavior is identical to the current code (always use num_clues)"
       ],
       "priority": 1,
-      "passes": true,
-      "notes": "Use random.seed(seed) before generation loop. For the filter: copy the board as numpy array, run apply_logical_deduction in a loop until it returns False, then check is_complete. If complete, skip that puzzle. Import apply_logical_deduction, is_complete from solve.py and generate_puzzle from sudoku.py. Convert Puzzle objects to nested lists for JSON serialization: [[puzzle_obj.get(r, c) for c in range(9)] for r in range(9)]."
+      "notes": "The key change is on line 297 of train.py where env.reset(num_clues=num_clues) is called. Replace with: actual_clues = random.randint(num_clues, num_clues_start) if clue_range_enabled else num_clues, then env.reset(num_clues=actual_clues). For the solve rate tracking (around line 414), only append to recent_solves when actual_clues == num_clues. This ensures promotion is based on performance at the hardest difficulty, not inflated by easy puzzles."
     },
     {
       "id": "US-002",
-      "title": "Run a model against a saved benchmark and output CSV stats",
-      "description": "As a user, I want to run a single model checkpoint against a previously saved benchmark and get aggregate statistics as CSV output, so I can paste results into a spreadsheet and compare models over time.",
+      "title": "More aggressive curriculum defaults for randomized training",
+      "description": "As a user, since the model now continuously practices easier puzzles and won't forget them, I want more aggressive curriculum progression so it reaches harder difficulties faster.",
       "acceptanceCriteria": [
-        "benchmark_run.py accepts CLI arguments: --benchmark (required, path to benchmark JSON file created by benchmark_create.py), --checkpoint (required, path to model .pt file), --output (required, path to output .csv file)",
-        "Also accepts optional --max-attempts (default 1000) and --max-depth (default 100) passed through to solve_puzzle",
-        "Loads the benchmark JSON file and reconstructs boards as numpy arrays",
-        "Loads the checkpoint the same way as solve.py: torch.load(path, map_location=device, weights_only=True), model.load_state_dict(ckpt['policy_net']), model.eval()",
-        "Runs solve_puzzle from solve.py on each puzzle in the benchmark",
-        "Prints progress to stdout as it runs (e.g. 'Solving puzzle 1/50...' or a simple counter)",
-        "After all puzzles are solved, outputs a single-row CSV (with header) to the output path",
-        "CSV columns: checkpoint, num_puzzles, num_clues, solved, solve_rate, avg_model_queries, avg_backtracks, avg_logical_moves",
-        "checkpoint column contains just the filename (os.path.basename), not the full path",
-        "solve_rate is a float between 0 and 1 (e.g. 0.82), avg values are floats rounded to 1 decimal place",
-        "If the output CSV file already exists, append the row without writing the header again",
-        "If the output CSV file does not exist, write the header row first then the data row",
-        "Also prints the aggregate stats summary to stdout after completion",
-        "Example usage: uv run python benchmark_run.py --benchmark benchmarks/hard30.json --checkpoint checkpoints/take5_1k.pt --output results/hard30_results.csv"
+        "Change the default curriculum_threshold from 0.7 to 0.6 (promote at 60% solve rate at frontier)",
+        "Change the default curriculum_drop from 2 to 3 (drop 3 clues per promotion instead of 2)",
+        "Change the default epsilon_on_promote from 0.3 to 0.4 (more exploration at new difficulty since it's a bigger jump)",
+        "These are just default changes - all three remain configurable via CLI arguments (--curriculum-threshold, --curriculum-drop, --epsilon-on-promote)",
+        "Update the print statement that shows curriculum config to also indicate whether clue range is enabled"
       ],
       "priority": 1,
-      "passes": true,
-      "notes": "Import solve_puzzle from solve.py and SudokuDQN from model.py. Device detection: torch.device('mps' if torch.backends.mps.is_available() else 'cpu'). Convert board lists back to numpy: np.array(puzzle['board']). The append-to-CSV behavior is key: this way the user runs benchmark_run.py once per model, and each run adds a row to the same CSV file, building up a comparison table. Use csv module for writing. Create parent directories for output if they don't exist."
+      "notes": "These defaults are in the train_dqn function signature (around line 192) and in the argparse defaults (around line 484). Change both places. The rationale: with randomized clues the model maintains broad competence, so we can afford to push the frontier faster. The 0.6 threshold means we don't need 90% mastery before moving on since the model will keep getting practice at that level anyway."
     }
   ]
 }
