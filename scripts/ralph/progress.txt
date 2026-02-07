@@ -29,3 +29,15 @@
   - Board automatically displays first step after file load
   - Cell index to row/col conversion: row=floor(i/9), col=i%9
 ---
+
+## 2026-02-07 11:40 - US-003
+- Implemented playback controls with play, pause, stop, step forward/back buttons and speed slider
+- Files changed: frontend/replay.html
+- **Learnings for future iterations:**
+  - Playback uses setInterval with configurable speed (50ms-2000ms range)
+  - Controls are disabled until a file is loaded (enableControls/disableControls functions)
+  - Stop button resets to step 0, pause keeps current position
+  - Speed changes during playback require stopping and restarting the interval
+  - Step buttons stop playback to allow manual navigation
+  - Playback automatically stops when reaching the last step
+---

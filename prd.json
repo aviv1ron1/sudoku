@@ -47,7 +47,7 @@
         "All controls disabled until a log file is loaded"
       ],
       "priority": 3,
-      "passes": false,
+      "passes": true,
       "notes": ""
     },
     {
