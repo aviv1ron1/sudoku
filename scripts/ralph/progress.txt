@@ -1,3 +1,16 @@
 # Ralph Progress Log
 Started: Sat Feb  7 15:36:19 IST 2026
 ---
+
+## 2026-02-07 13:37 - US-001
+- Implemented constraint-based action masking in get_valid_actions()
+- Modified env.py to filter out digits that violate Sudoku row/col/box constraints
+- Updated smoke test to verify constraint masking reduces action space (from 54 to ~6 actions for 6 empty cells)
+- Files changed: env.py
+- **Learnings for future iterations:**
+  - The _violates_constraints() helper method was already present and working correctly
+  - Constraint masking dramatically reduces action space: from 9 digits per empty cell to typically 1-3 valid digits
+  - With 75 clues (6 empty cells), action space reduced from 54 to just 6 valid actions in test case
+  - This gives the agent much better odds per guess (~33-50% vs ~11% without masking)
+  - Smoke test in env.py validates the constraint masking behavior
+---

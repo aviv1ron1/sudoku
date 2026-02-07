@@ -148,12 +148,12 @@ class SudokuEnv:
         correct_digit = self.solution.get(row, col)
         is_correct = (digit == correct_digit)
         
-        # If wrong digit, give penalty but allow retry (don't end episode)
+        # If wrong digit, give penalty and end episode
         if not is_correct:
             # Check if wrong placement violates constraints
             violates = self._violates_constraints(row, col, digit)
             reward = -1.0 if violates else -0.5
-            return self._encode_board(self.puzzle), reward, False, {
+            return self._encode_board(self.puzzle), reward, True, {
                 'correct': False,
                 'solved': False,
                 'cell': (row, col),
@@ -221,8 +221,8 @@ if __name__ == "__main__":
     assert len(valid_actions) > 0, "Should have at least one valid action"
     print(f"✓ Constraint masking working: {len(valid_actions)} valid actions (down from {max_actions_without_masking} without masking)")
     
-    # Test retry behavior: wrong placement should not end episode
-    print("\n--- Testing retry behavior ---")
+    # Test end-on-wrong behavior: wrong placement should end episode
+    print("\n--- Testing end-on-wrong behavior ---")
     
     assert env.puzzle is not None, "Puzzle should be initialized"
     assert env.solution is not None, "Solution should be initialized"
@@ -251,8 +251,8 @@ if __name__ == "__main__":
     print(f"Placing wrong digit {wrong_digit} at ({row}, {col}), correct is {correct_digit}")
     next_state, reward, done, info = env.step(wrong_action)
     
-    # Verify wrong placement doesn't end episode
-    assert done == False, f"Expected done=False for wrong placement, got done={done}"
+    # Verify wrong placement ends episode
+    assert done == True, f"Expected done=True for wrong placement, got done={done}"
     assert info['correct'] == False, "Expected correct=False for wrong placement"
     print(f"✓ Wrong placement: done={done}, reward={reward}")
     
@@ -261,18 +261,8 @@ if __name__ == "__main__":
     assert board_before == board_after, "Board should be unchanged after wrong placement"
     print(f"✓ Board unchanged after wrong placement")
     
-    # Now place the correct digit
-    correct_action = row * 81 + col * 9 + (correct_digit - 1)
-    print(f"Placing correct digit {correct_digit} at ({row}, {col})")
-    next_state, reward, done, info = env.step(correct_action)
-    
-    assert info['correct'] == True, "Expected correct=True for correct placement"
-    assert reward >= 1.0, f"Expected reward >= 1.0 for correct placement, got {reward}"
-    assert env.puzzle.get(row, col) == correct_digit, "Correct digit should be placed on board"
-    print(f"✓ Correct placement after retry: reward={reward}, done={done}")
-    
-    # Test full solve with retries (using solution to guide actions)
-    print("\n--- Testing full solve with retries ---")
+    # Test full solve (using solution to guide actions, no wrong placements)
+    print("\n--- Testing full solve ---")
     env.reset(num_clues=78)  # Only 3 empty cells for quick test
     
     assert env.puzzle is not None, "Puzzle should be initialized after reset"
@@ -296,16 +286,7 @@ if __name__ == "__main__":
         row, col = empty_cell
         correct_digit = env.solution.get(row, col)
         
-        # First try a wrong digit to test retry behavior
-        if steps == 0:
-            wrong_digit = 1 if correct_digit != 1 else 2
-            wrong_action = row * 81 + col * 9 + (wrong_digit - 1)
-            next_state, reward, done, info = env.step(wrong_action)
-            assert done == False, f"Expected done=False for wrong placement, got done={done}"
-            assert info['correct'] == False, "Expected correct=False for wrong placement"
-            print(f"✓ Retry test: wrong placement at step {steps}, episode continues (done={done})")
-        
-        # Now place the correct digit
+        # Place the correct digit
         correct_action = row * 81 + col * 9 + (correct_digit - 1)
         next_state, reward, done, info = env.step(correct_action)
         steps += 1
@@ -313,7 +294,7 @@ if __name__ == "__main__":
         assert info['correct'] == True, f"Expected correct=True at step {steps}"
         
         if info['solved']:
-            print(f"✓ Puzzle solved in {steps} correct placements (with retry test)")
+            print(f"✓ Puzzle solved in {steps} correct placements")
             assert done == True, "Episode should end when puzzle is solved"
             assert reward >= 10.0, f"Expected solve bonus, got reward={reward}"
             break

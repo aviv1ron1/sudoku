@@ -17,7 +17,7 @@
         "Typecheck passes"
       ],
       "priority": 1,
-      "passes": false,
+      "passes": true,
       "notes": "Currently get_valid_actions() offers all 9 digits per empty cell (line 107). Change inner loop to skip digits where _violates_constraints returns True. This reduces action space from ~54 to ~12-15 for 6 empty cells."
     },
     {
