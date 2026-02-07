@@ -1,0 +1,48 @@
+=== Training Summary: logs/train_20260207_171255.jsonl ===
+Episodes: 100
+Total steps: 1162
+
+Episodes solved: 66 / 100 (66.0%)
+  First solve: episode 3020
+  Last solve: episode 4960
+
+Solve rate (rolling window=50):
+  Episode  3980:  68.0%
+  Episode  4980:  64.0%
+  Episode  4980:  64.0%
+
+Accuracy (avg over 50-episode buckets):
+  First 50: 85.1%
+  Last  50: 87.6%
+
+Total reward (avg over 50-episode buckets):
+  First 50: 17.64
+  Last  50: 17.78
+
+Difficulty: started at 66, ended at 66
+  (never changed)
+
+Epsilon: started at 0.0500, ended at 0.0500
+
+Last 20 episodes:
+     Ep Steps   Reward    Acc Solved Clues    Eps
+   4600    15     25.0 100.0%    yes    66 0.0500
+   4620    10      8.5  90.0%     no    66 0.0500
+   4640    11      9.5  90.9%     no    66 0.0500
+   4660    15     25.0 100.0%    yes    66 0.0500
+   4680    15     25.0 100.0%    yes    66 0.0500
+   4700     3      1.5  66.7%     no    66 0.0500
+   4720    15     25.0 100.0%    yes    66 0.0500
+   4740    15     25.0 100.0%    yes    66 0.0500
+   4760    15     25.0 100.0%    yes    66 0.0500
+   4780     1     -0.5   0.0%     no    66 0.0500
+   4800    15     25.0 100.0%    yes    66 0.0500
+   4820    15     25.0 100.0%    yes    66 0.0500
+   4840    15     25.0 100.0%    yes    66 0.0500
+   4860    15     25.0 100.0%    yes    66 0.0500
+   4880    15     25.0 100.0%    yes    66 0.0500
+   4900    11      9.5  90.9%     no    66 0.0500
+   4920    15     25.0 100.0%    yes    66 0.0500
+   4940    12     10.5  91.7%     no    66 0.0500
+   4960    15     25.0 100.0%    yes    66 0.0500
+   4980     8      6.5  87.5%     no    66 0.0500
