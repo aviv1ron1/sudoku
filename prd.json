@@ -1,55 +1,29 @@
 {
   "project": "SudokuRL",
-  "baseBranch": "ralph/retry-on-wrong",
-  "branchName": "ralph/constraint-masking-ddqn",
-  "description": "Improve DQN training with constraint-based action masking, end-on-wrong episodes, Double DQN, and gradient clipping",
+  "baseBranch": "ralph/constraint-masking-ddqn",
+  "branchName": "ralph/play-script",
+  "description": "Add play.py script to run a trained model against a single puzzle and output a JSONL log for the replay viewer",
   "userStories": [
     {
       "id": "US-001",
-      "title": "Constraint-based action masking in get_valid_actions",
-      "description": "As a developer, I want get_valid_actions() to only return actions where the digit does not violate Sudoku row/col/box constraints, so the agent chooses from a much smaller set of plausible moves.",
+      "title": "Create play.py to run a trained model on a single puzzle",
+      "description": "As a user, I want to run a trained model against a single Sudoku puzzle and get a JSONL log file I can load in the replay viewer.",
       "acceptanceCriteria": [
-        "In env.py get_valid_actions(), for each empty cell only include digits that do NOT already exist in the same row, column, or 3x3 box",
-        "Use the existing _violates_constraints(row, col, digit) helper method to check each digit",
-        "With 80 clues (1 empty cell), valid actions should be much fewer than 9 (only constraint-satisfying digits)",
-        "If no valid actions remain for any cell, return an empty list",
-        "Smoke test passes: uv run python env.py",
+        "play.py accepts CLI arguments: --clues (number of clues, required), --model (path to checkpoint .pt file, required), --output (path to output .jsonl file, required)",
+        "Generates a single puzzle with the specified number of clues using the existing env.py SudokuEnv",
+        "Loads the model from the checkpoint file (policy_net state_dict from the checkpoint dict)",
+        "Runs the model in eval mode (no epsilon exploration, purely greedy action selection) with action masking using env.get_valid_actions()",
+        "Runs until the puzzle is solved, no valid actions remain, or a max of 200 steps is reached",
+        "Each step is logged to the output file in the same JSONL format as train.py: {episode, step, difficulty, epsilon, board, givens, action, correct, reward, done, solved}",
+        "Episode is always 0, epsilon is always 0.0 (pure exploitation)",
+        "Prints a summary to stdout: solved/not solved, number of steps, total reward, accuracy",
+        "Example usage: uv run python play.py --clues 70 --model checkpoints/latest.pt --output logs/play_test.jsonl",
+        "Script runs without errors on a valid checkpoint",
         "Typecheck passes"
       ],
       "priority": 1,
       "passes": true,
-      "notes": "Currently get_valid_actions() offers all 9 digits per empty cell (line 107). Change inner loop to skip digits where _violates_constraints returns True. This reduces action space from ~54 to ~12-15 for 6 empty cells."
-    },
-    {
-      "id": "US-002",
-      "title": "Switch back to end-on-wrong episode termination",
-      "description": "As a developer, I want wrong digit placements to end the episode immediately again, since constraint masking now gives the agent much better odds per guess.",
-      "acceptanceCriteria": [
-        "In env.py step(), wrong placements return done=True (change from current done=False)",
-        "Wrong digit is still NOT placed on the board",
-        "Constraint-based reward shaping preserved: -1.0 for constraint-violating wrong, -0.5 for plausible wrong",
-        "Correct placements still work normally with +1.0 reward and +10 solve bonus",
-        "Smoke test passes: uv run python env.py",
-        "Typecheck passes"
-      ],
-      "priority": 2,
-      "passes": true,
-      "notes": "In env.py step() around line 155, change done from False back to True in the wrong-placement return. The retry approach caused brute-force solves; with constraint masking the agent has ~33-50% chance per guess so end-on-wrong is viable again."
-    },
-    {
-      "id": "US-003",
-      "title": "Implement Double DQN and gradient clipping",
-      "description": "As a developer, I want Double DQN to reduce Q-value overestimation and gradient clipping to stabilize training.",
-      "acceptanceCriteria": [
-        "In train.py, change target Q-value computation from vanilla DQN to Double DQN: use policy_net to select best action, target_net to evaluate it",
-        "Specifically: best_actions = policy_net(next_states).argmax(1), then max_next_q_values = target_net(next_states).gather(1, best_actions.unsqueeze(1)).squeeze(1)",
-        "Add gradient clipping after loss.backward(): torch.nn.utils.clip_grad_norm_(policy_net.parameters(), 1.0)",
-        "Training runs without errors: uv run python train.py train -n 10",
-        "Typecheck passes"
-      ],
-      "priority": 3,
-      "passes": true,
-      "notes": "Current vanilla DQN (train.py around line 381): max_next_q_values = target_net(next_states).max(1)[0]. Double DQN splits action selection (policy net) from evaluation (target net) to reduce overestimation. Gradient clipping goes after loss.backward() and before optimizer.step()."
+      "notes": "Reuse SudokuEnv from env.py and SudokuDQN from model.py. Load checkpoint the same way train.py does: torch.load(path) then policy_net.load_state_dict(ckpt['policy_net']). For action selection, use the same masked Q-value logic from train.py (mask invalid actions with -inf, pick argmax)."
     }
   ]
 }

@@ -1,56 +1,15 @@
 # Ralph Progress Log
-Started: Sat Feb  7 15:36:19 IST 2026
+Started: Sat Feb  7 16:07:35 IST 2026
 ---
 
-## Codebase Patterns
-- Constraint masking in get_valid_actions() uses _violates_constraints() helper to filter out invalid digits
-- End-on-wrong termination: wrong placements return done=True, board stays unchanged
-- Double DQN: policy_net selects actions, target_net evaluates them to reduce Q-value overestimation
-- Gradient clipping at 1.0 after loss.backward() stabilizes training
-- Smoke tests in env.py validate environment behavior
-- Training validation: uv run python train.py train -n 10
-- Type checking: uv run mypy <file>.py
-
----
-
-## 2026-02-07 13:37 - US-001
-- Implemented constraint-based action masking in get_valid_actions()
-- Modified env.py to filter out digits that violate Sudoku row/col/box constraints
-- Updated smoke test to verify constraint masking reduces action space (from 54 to ~6 actions for 6 empty cells)
-- Files changed: env.py
+## 2026-02-07 14:09 - US-001
+- Implemented play.py script to run trained DQN model on single puzzle
+- Files changed: play.py (new), prd.json (updated)
 - **Learnings for future iterations:**
-  - The _violates_constraints() helper method was already present and working correctly
-  - Constraint masking dramatically reduces action space: from 9 digits per empty cell to typically 1-3 valid digits
-  - With 75 clues (6 empty cells), action space reduced from 54 to just 6 valid actions in test case
-  - This gives the agent much better odds per guess (~33-50% vs ~11% without masking)
-  - Smoke test in env.py validates the constraint masking behavior
----
-
-## 2026-02-07 13:38 - US-002
-- Switched back to end-on-wrong episode termination in env.py step()
-- Changed done from False to True when wrong digit is placed
-- Wrong digits still not placed on board (board remains unchanged)
-- Constraint-based reward shaping preserved: -1.0 for constraint-violating wrong, -0.5 for plausible wrong
-- Updated smoke tests to verify end-on-wrong behavior instead of retry behavior
-- Files changed: env.py
-- **Learnings for future iterations:**
-  - With constraint masking, agent has much better odds per guess (~33-50% vs ~11%)
-  - End-on-wrong is now viable again - retry approach was causing brute-force solves
-  - Smoke test validates that wrong placements end episode (done=True) and board stays unchanged
-  - Correct placements still work normally with +1.0 reward and +10 solve bonus
----
-
-## 2026-02-07 13:39 - US-003
-- Implemented Double DQN in train.py to reduce Q-value overestimation
-- Changed target Q-value computation: policy_net selects best actions, target_net evaluates them
-- Added gradient clipping (1.0) after loss.backward() to stabilize training
-- Training runs successfully with 10 episodes test
-- Files changed: train.py
-- **Learnings for future iterations:**
-  - Double DQN splits action selection (policy_net.argmax) from evaluation (target_net.gather)
-  - This prevents overestimation bias that occurs in vanilla DQN
-  - Gradient clipping goes after loss.backward() and before optimizer.step()
-  - torch.nn.utils.clip_grad_norm_(policy_net.parameters(), 1.0) is the correct API
-  - Training validation with uv run python train.py train -n 10 confirms no errors
-  - Type checking with mypy passes
+  - Checkpoint loading pattern: `torch.load(path, map_location=device, weights_only=False)` then `policy_net.load_state_dict(checkpoint['policy_net'])`
+  - Action masking for greedy selection: mask invalid actions with `-inf`, then `argmax()` on masked Q-values
+  - JSONL logging format matches train.py: episode, step, difficulty, epsilon, board (flat), givens (flat), action {cell, digit}, correct, reward, done, solved
+  - For play mode: episode=0, epsilon=0.0 (pure exploitation), model in eval mode
+  - Device auto-detection works across CUDA/MPS/CPU with same code
+  - Typecheck with `uv run mypy play.py` (without --strict) passes cleanly
 ---
