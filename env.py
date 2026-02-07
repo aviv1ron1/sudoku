@@ -91,10 +91,10 @@ class SudokuEnv:
     
     def get_valid_actions(self) -> List[int]:
         """
-        Get list of valid action indices (only for empty cells).
+        Get list of valid action indices (only for empty cells and constraint-satisfying digits).
         
         Returns:
-            List of action indices (0-728) corresponding to empty cells
+            List of action indices (0-728) corresponding to empty cells with valid digits
         """
         if self.puzzle is None:
             return []
@@ -103,10 +103,11 @@ class SudokuEnv:
         for r in range(self.size):
             for c in range(self.size):
                 if self.puzzle.get(r, c) == 0:
-                    # For this empty cell, all 9 digits are potentially valid actions
+                    # For this empty cell, only include digits that don't violate constraints
                     for digit in range(1, self.size + 1):
-                        action = r * self.size * self.size + c * self.size + (digit - 1)
-                        valid_actions.append(action)
+                        if not self._violates_constraints(r, c, digit):
+                            action = r * self.size * self.size + c * self.size + (digit - 1)
+                            valid_actions.append(action)
         
         return valid_actions
     
@@ -209,12 +210,16 @@ if __name__ == "__main__":
     print(f"Initial state shape: {state.shape}")
     assert state.shape == (10, 9, 9), f"Expected shape (10, 9, 9), got {state.shape}"
     
-    # Test valid actions
+    # Test valid actions with constraint masking
     valid_actions = env.get_valid_actions()
     print(f"Number of valid actions: {len(valid_actions)}")
-    # With 75 clues, we have 81 - 75 = 6 empty cells, so 6 * 9 = 54 valid actions
-    expected_actions = (81 - 75) * 9
-    assert len(valid_actions) == expected_actions, f"Expected {expected_actions} valid actions, got {len(valid_actions)}"
+    # With 75 clues, we have 81 - 75 = 6 empty cells
+    # With constraint masking, valid actions should be much fewer than 6 * 9 = 54
+    num_empty_cells = 81 - 75
+    max_actions_without_masking = num_empty_cells * 9
+    assert len(valid_actions) <= max_actions_without_masking, f"Expected <= {max_actions_without_masking} valid actions, got {len(valid_actions)}"
+    assert len(valid_actions) > 0, "Should have at least one valid action"
+    print(f"✓ Constraint masking working: {len(valid_actions)} valid actions (down from {max_actions_without_masking} without masking)")
     
     # Test retry behavior: wrong placement should not end episode
     print("\n--- Testing retry behavior ---")

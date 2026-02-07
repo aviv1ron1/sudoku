@@ -1,43 +1,55 @@
 {
   "project": "SudokuRL",
-  "baseBranch": "ralph/env-reward-shaping",
-  "branchName": "ralph/retry-on-wrong",
-  "description": "Allow agent to retry on wrong placements instead of ending the episode, giving richer learning signal",
+  "baseBranch": "ralph/retry-on-wrong",
+  "branchName": "ralph/constraint-masking-ddqn",
+  "description": "Improve DQN training with constraint-based action masking, end-on-wrong episodes, Double DQN, and gradient clipping",
   "userStories": [
     {
       "id": "US-001",
-      "title": "Don't end episode on wrong placement, allow retries",
-      "description": "As a developer, I want wrong digit placements to NOT end the episode, so the agent can retry and accumulate more learning signal per episode.",
+      "title": "Constraint-based action masking in get_valid_actions",
+      "description": "As a developer, I want get_valid_actions() to only return actions where the digit does not violate Sudoku row/col/box constraints, so the agent chooses from a much smaller set of plausible moves.",
       "acceptanceCriteria": [
-        "In env.py step(), wrong placements return done=False instead of done=True",
-        "Wrong digit is NOT placed on the board (keep existing behavior of not calling self.puzzle.set())",
-        "Constraint-based reward shaping is preserved: -1.0 for constraint-violating wrong, -0.5 for plausible wrong",
-        "Correct placements still place the digit on the board with +1.0 reward",
-        "Episode ends (done=True) only when puzzle is solved (all cells correctly filled)",
-        "Solve bonus of +10 is still awarded when puzzle is solved",
-        "The max_steps parameter in train.py train loop (default 100) acts as the step limit to prevent infinite retries",
+        "In env.py get_valid_actions(), for each empty cell only include digits that do NOT already exist in the same row, column, or 3x3 box",
+        "Use the existing _violates_constraints(row, col, digit) helper method to check each digit",
+        "With 80 clues (1 empty cell), valid actions should be much fewer than 9 (only constraint-satisfying digits)",
+        "If no valid actions remain for any cell, return an empty list",
         "Smoke test passes: uv run python env.py",
         "Typecheck passes"
       ],
       "priority": 1,
-      "passes": true,
-      "notes": "Current behavior: wrong digit ends episode immediately (done=True). New behavior: wrong digit gives penalty but episode continues (done=False), board unchanged. The training loop already has a max_steps limit that will end the episode if the agent can't solve it."
+      "passes": false,
+      "notes": "Currently get_valid_actions() offers all 9 digits per empty cell (line 107). Change inner loop to skip digits where _violates_constraints returns True. This reduces action space from ~54 to ~12-15 for 6 empty cells."
     },
     {
       "id": "US-002",
-      "title": "Update smoke test to verify retry behavior",
-      "description": "As a developer, I want the env.py smoke test to verify that wrong placements don't end the episode and the agent can retry.",
+      "title": "Switch back to end-on-wrong episode termination",
+      "description": "As a developer, I want wrong digit placements to end the episode immediately again, since constraint masking now gives the agent much better odds per guess.",
       "acceptanceCriteria": [
-        "Smoke test places a wrong digit and verifies done=False",
-        "Smoke test verifies board is unchanged after wrong placement",
-        "Smoke test places the correct digit after a wrong attempt and verifies done behavior",
-        "Smoke test verifies a full solve with retries works end-to-end",
+        "In env.py step(), wrong placements return done=True (change from current done=False)",
+        "Wrong digit is still NOT placed on the board",
+        "Constraint-based reward shaping preserved: -1.0 for constraint-violating wrong, -0.5 for plausible wrong",
+        "Correct placements still work normally with +1.0 reward and +10 solve bonus",
         "Smoke test passes: uv run python env.py",
         "Typecheck passes"
       ],
       "priority": 2,
-      "passes": true,
-      "notes": "Existing smoke test only checks one step. Extend it to cover the retry flow."
+      "passes": false,
+      "notes": "In env.py step() around line 155, change done from False back to True in the wrong-placement return. The retry approach caused brute-force solves; with constraint masking the agent has ~33-50% chance per guess so end-on-wrong is viable again."
+    },
+    {
+      "id": "US-003",
+      "title": "Implement Double DQN and gradient clipping",
+      "description": "As a developer, I want Double DQN to reduce Q-value overestimation and gradient clipping to stabilize training.",
+      "acceptanceCriteria": [
+        "In train.py, change target Q-value computation from vanilla DQN to Double DQN: use policy_net to select best action, target_net to evaluate it",
+        "Specifically: best_actions = policy_net(next_states).argmax(1), then max_next_q_values = target_net(next_states).gather(1, best_actions.unsqueeze(1)).squeeze(1)",
+        "Add gradient clipping after loss.backward(): torch.nn.utils.clip_grad_norm_(policy_net.parameters(), 1.0)",
+        "Training runs without errors: uv run python train.py train -n 10",
+        "Typecheck passes"
+      ],
+      "priority": 3,
+      "passes": false,
+      "notes": "Current vanilla DQN (train.py around line 381): max_next_q_values = target_net(next_states).max(1)[0]. Double DQN splits action selection (policy net) from evaluation (target net) to reduce overestimation. Gradient clipping goes after loss.backward() and before optimizer.step()."
     }
   ]
 }
