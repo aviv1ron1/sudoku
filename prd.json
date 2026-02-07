@@ -33,7 +33,7 @@
         "Typecheck passes"
       ],
       "priority": 2,
-      "passes": false,
+      "passes": true,
       "notes": "In env.py step() around line 155, change done from False back to True in the wrong-placement return. The retry approach caused brute-force solves; with constraint masking the agent has ~33-50% chance per guess so end-on-wrong is viable again."
     },
     {

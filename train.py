@@ -376,10 +376,16 @@ def train_dqn(
                 current_q_values = policy_net(states)  # (batch, 729)
                 current_q_values = current_q_values.gather(1, actions.unsqueeze(1)).squeeze(1)  # (batch,)
                 
-                # Compute target Q-values: r + gamma * max_a' Q_target(s', a')
+                # Compute target Q-values using Double DQN: r + gamma * Q_target(s', argmax_a' Q_policy(s', a'))
                 with torch.no_grad():
-                    next_q_values = target_net(next_states)  # (batch, 729)
-                    max_next_q_values = next_q_values.max(1)[0]  # (batch,)
+                    # Use policy network to select best actions
+                    policy_next_q_values = policy_net(next_states)  # (batch, 729)
+                    best_actions = policy_next_q_values.argmax(1)  # (batch,)
+                    
+                    # Use target network to evaluate those actions
+                    target_next_q_values = target_net(next_states)  # (batch, 729)
+                    max_next_q_values = target_next_q_values.gather(1, best_actions.unsqueeze(1)).squeeze(1)  # (batch,)
+                    
                     target_q_values = rewards + gamma * max_next_q_values * (1 - dones)
                 
                 # Compute loss
@@ -388,6 +394,7 @@ def train_dqn(
                 # Optimize
                 optimizer.zero_grad()
                 loss.backward()
+                torch.nn.utils.clip_grad_norm_(policy_net.parameters(), 1.0)
                 optimizer.step()
             
             if done:

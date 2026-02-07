@@ -14,3 +14,17 @@ Started: Sat Feb  7 15:36:19 IST 2026
   - This gives the agent much better odds per guess (~33-50% vs ~11% without masking)
   - Smoke test in env.py validates the constraint masking behavior
 ---
+
+## 2026-02-07 13:38 - US-002
+- Switched back to end-on-wrong episode termination in env.py step()
+- Changed done from False to True when wrong digit is placed
+- Wrong digits still not placed on board (board remains unchanged)
+- Constraint-based reward shaping preserved: -1.0 for constraint-violating wrong, -0.5 for plausible wrong
+- Updated smoke tests to verify end-on-wrong behavior instead of retry behavior
+- Files changed: env.py
+- **Learnings for future iterations:**
+  - With constraint masking, agent has much better odds per guess (~33-50% vs ~11%)
+  - End-on-wrong is now viable again - retry approach was causing brute-force solves
+  - Smoke test validates that wrong placements end episode (done=True) and board stays unchanged
+  - Correct placements still work normally with +1.0 reward and +10 solve bonus
+---

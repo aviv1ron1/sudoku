@@ -1,0 +1,27 @@
+=== Training Summary: logs/train_20260207_153909.jsonl ===
+Episodes: 1
+Total steps: 1
+
+Episodes solved: 1 / 1 (100.0%)
+  First solve: episode 0
+  Last solve: episode 0
+
+Solve rate (rolling window=50):
+  Episode     0: 100.0%
+
+Accuracy (avg over 1-episode buckets):
+  First 1: 100.0%
+  Last  1: 100.0%
+
+Total reward (avg over 1-episode buckets):
+  First 1: 11.00
+  Last  1: 11.00
+
+Difficulty: started at 80, ended at 80
+  (never changed)
+
+Epsilon: started at 1.0000, ended at 1.0000
+
+Last 20 episodes:
+     Ep Steps   Reward    Acc Solved Clues    Eps
+      0     1     11.0 100.0%    yes    80 1.0000
