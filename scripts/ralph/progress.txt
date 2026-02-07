@@ -1,15 +1,29 @@
 # Ralph Progress Log
-Started: Sat Feb  7 16:07:35 IST 2026
+Started: Sat Feb  7 21:21:44 IST 2026
 ---
 
-## 2026-02-07 14:09 - US-001
-- Implemented play.py script to run trained DQN model on single puzzle
-- Files changed: play.py (new), prd.json (updated)
-- **Learnings for future iterations:**
-  - Checkpoint loading pattern: `torch.load(path, map_location=device, weights_only=False)` then `policy_net.load_state_dict(checkpoint['policy_net'])`
-  - Action masking for greedy selection: mask invalid actions with `-inf`, then `argmax()` on masked Q-values
-  - JSONL logging format matches train.py: episode, step, difficulty, epsilon, board (flat), givens (flat), action {cell, digit}, correct, reward, done, solved
-  - For play mode: episode=0, epsilon=0.0 (pure exploitation), model in eval mode
-  - Device auto-detection works across CUDA/MPS/CPU with same code
-  - Typecheck with `uv run mypy play.py` (without --strict) passes cleanly
+## 2026-02-07 19:25 - US-001, US-002
+- Implemented benchmark_create.py to generate difficulty-filtered puzzle sets
+- Implemented benchmark_run.py to evaluate models against saved benchmarks
+- Created benchmarks/ directory with test puzzle sets
+- Created results/ directory with CSV output files
+- Files changed:
+  - benchmark_create.py (new)
+  - benchmark_run.py (new)
+  - prd.json (updated passes: true for both stories)
+  - benchmarks/test.json (new)
+  - benchmarks/verify.json (new)
+  - results/test_results.csv (new)
+  - results/verify.csv (new)
+
+**Learnings for future iterations:**
+- **Puzzle filtering pattern**: Use `apply_logical_deduction()` in a loop until it returns False, then check `is_complete()`. If complete, the puzzle is too easy and should be discarded.
+- **Benchmark structure**: JSON format with `config` dict (num_puzzles, num_clues, seed) and `puzzles` list (each with `board` and `solution` as 9x9 nested lists).
+- **CSV append pattern**: Check if file exists with `Path.exists()`, write header only if new file, always append data rows. This allows multiple model evaluations to accumulate in one comparison table.
+- **Model loading pattern**: Use `torch.load(path, map_location=device, weights_only=True)`, then `model.load_state_dict(checkpoint['policy_net'])`, then `model.eval()`.
+- **Device detection**: `torch.device("mps" if torch.backends.mps.is_available() else "cpu")` for Apple Silicon support.
+- **Type annotations**: Return tuple types explicitly when returning multiple values (e.g., `tuple[list[dict], int, int]`).
+- **Progress indicators**: Print "Solving puzzle X/Y..." for long-running operations to give user feedback.
+- **Directory creation**: Use `Path.parent.mkdir(parents=True, exist_ok=True)` to ensure output directories exist.
+
 ---

@@ -1,29 +1,52 @@
 {
   "project": "SudokuRL",
-  "baseBranch": "ralph/constraint-masking-ddqn",
-  "branchName": "ralph/play-script",
-  "description": "Add play.py script to run a trained model against a single puzzle and output a JSONL log for the replay viewer",
+  "baseBranch": "benchmarks",
+  "branchName": "ralph/benchmark",
+  "description": "Add benchmark_create.py to generate and save reusable puzzle sets, and benchmark_run.py to evaluate a single model checkpoint against a saved benchmark and output aggregate stats as CSV",
   "userStories": [
     {
       "id": "US-001",
-      "title": "Create play.py to run a trained model on a single puzzle",
-      "description": "As a user, I want to run a trained model against a single Sudoku puzzle and get a JSONL log file I can load in the replay viewer.",
+      "title": "Create and save a benchmark puzzle set",
+      "description": "As a user, I want to generate a difficulty-filtered benchmark puzzle set and save it to disk so I can reuse it across multiple model evaluations over time.",
       "acceptanceCriteria": [
-        "play.py accepts CLI arguments: --clues (number of clues, required), --model (path to checkpoint .pt file, required), --output (path to output .jsonl file, required)",
-        "Generates a single puzzle with the specified number of clues using the existing env.py SudokuEnv",
-        "Loads the model from the checkpoint file (policy_net state_dict from the checkpoint dict)",
-        "Runs the model in eval mode (no epsilon exploration, purely greedy action selection) with action masking using env.get_valid_actions()",
-        "Runs until the puzzle is solved, no valid actions remain, or a max of 200 steps is reached",
-        "Each step is logged to the output file in the same JSONL format as train.py: {episode, step, difficulty, epsilon, board, givens, action, correct, reward, done, solved}",
-        "Episode is always 0, epsilon is always 0.0 (pure exploitation)",
-        "Prints a summary to stdout: solved/not solved, number of steps, total reward, accuracy",
-        "Example usage: uv run python play.py --clues 70 --model checkpoints/latest.pt --output logs/play_test.jsonl",
-        "Script runs without errors on a valid checkpoint",
-        "Typecheck passes"
+        "benchmark_create.py accepts CLI arguments: --output (required, path to save the benchmark file, e.g. benchmarks/hard30.json), --num-puzzles (required), --num-clues (required), --seed (default 42)",
+        "Puzzles are generated using generate_puzzle from sudoku.py",
+        "Each puzzle is filtered: puzzles that are fully solvable by logical deduction alone (naked singles + hidden singles) are discarded and regenerated",
+        "A puzzle passes the filter if apply_logical_deduction exhausts without completing the board (still empty cells remaining after all deductions)",
+        "The same random seed produces the same puzzle set for reproducibility",
+        "The benchmark is saved as a JSON file with structure: {\"config\": {\"num_puzzles\": N, \"num_clues\": N, \"seed\": N}, \"puzzles\": [{\"board\": [[81 ints]], \"solution\": [[81 ints]]}, ...]}",
+        "board is the puzzle (0 for empty cells) as a list of 9 lists of 9 ints, solution is the complete solved board in the same format",
+        "Prints to stdout: how many puzzles were generated, how many were filtered out, and the output path",
+        "Creates parent directories for the output path if they don't exist",
+        "Example usage: uv run python benchmark_create.py --output benchmarks/hard30.json --num-puzzles 50 --num-clues 30"
       ],
       "priority": 1,
       "passes": true,
-      "notes": "Reuse SudokuEnv from env.py and SudokuDQN from model.py. Load checkpoint the same way train.py does: torch.load(path) then policy_net.load_state_dict(ckpt['policy_net']). For action selection, use the same masked Q-value logic from train.py (mask invalid actions with -inf, pick argmax)."
+      "notes": "Use random.seed(seed) before generation loop. For the filter: copy the board as numpy array, run apply_logical_deduction in a loop until it returns False, then check is_complete. If complete, skip that puzzle. Import apply_logical_deduction, is_complete from solve.py and generate_puzzle from sudoku.py. Convert Puzzle objects to nested lists for JSON serialization: [[puzzle_obj.get(r, c) for c in range(9)] for r in range(9)]."
+    },
+    {
+      "id": "US-002",
+      "title": "Run a model against a saved benchmark and output CSV stats",
+      "description": "As a user, I want to run a single model checkpoint against a previously saved benchmark and get aggregate statistics as CSV output, so I can paste results into a spreadsheet and compare models over time.",
+      "acceptanceCriteria": [
+        "benchmark_run.py accepts CLI arguments: --benchmark (required, path to benchmark JSON file created by benchmark_create.py), --checkpoint (required, path to model .pt file), --output (required, path to output .csv file)",
+        "Also accepts optional --max-attempts (default 1000) and --max-depth (default 100) passed through to solve_puzzle",
+        "Loads the benchmark JSON file and reconstructs boards as numpy arrays",
+        "Loads the checkpoint the same way as solve.py: torch.load(path, map_location=device, weights_only=True), model.load_state_dict(ckpt['policy_net']), model.eval()",
+        "Runs solve_puzzle from solve.py on each puzzle in the benchmark",
+        "Prints progress to stdout as it runs (e.g. 'Solving puzzle 1/50...' or a simple counter)",
+        "After all puzzles are solved, outputs a single-row CSV (with header) to the output path",
+        "CSV columns: checkpoint, num_puzzles, num_clues, solved, solve_rate, avg_model_queries, avg_backtracks, avg_logical_moves",
+        "checkpoint column contains just the filename (os.path.basename), not the full path",
+        "solve_rate is a float between 0 and 1 (e.g. 0.82), avg values are floats rounded to 1 decimal place",
+        "If the output CSV file already exists, append the row without writing the header again",
+        "If the output CSV file does not exist, write the header row first then the data row",
+        "Also prints the aggregate stats summary to stdout after completion",
+        "Example usage: uv run python benchmark_run.py --benchmark benchmarks/hard30.json --checkpoint checkpoints/take5_1k.pt --output results/hard30_results.csv"
+      ],
+      "priority": 1,
+      "passes": true,
+      "notes": "Import solve_puzzle from solve.py and SudokuDQN from model.py. Device detection: torch.device('mps' if torch.backends.mps.is_available() else 'cpu'). Convert board lists back to numpy: np.array(puzzle['board']). The append-to-CSV behavior is key: this way the user runs benchmark_run.py once per model, and each run adds a row to the same CSV file, building up a comparison table. Use csv module for writing. Create parent directories for output if they don't exist."
     }
   ]
 }
