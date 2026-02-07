@@ -149,6 +149,33 @@ if __name__ == "__main__":
 
 
 
+def save_checkpoint(
+    path: str,
+    policy_net: SudokuDQN,
+    target_net: SudokuDQN,
+    optimizer: optim.Adam,
+    epsilon: float,
+    num_clues: int,
+    episode: int,
+    recent_solves: deque,
+) -> None:
+    """Save training checkpoint to disk."""
+    torch.save({
+        'policy_net': policy_net.state_dict(),
+        'target_net': target_net.state_dict(),
+        'optimizer': optimizer.state_dict(),
+        'epsilon': epsilon,
+        'num_clues': num_clues,
+        'episode': episode,
+        'recent_solves': list(recent_solves),
+    }, path)
+
+
+def load_checkpoint(path: str, device: torch.device):
+    """Load training checkpoint from disk. Returns the checkpoint dict."""
+    return torch.load(path, map_location=device, weights_only=False)
+
+
 def train_dqn(
     num_episodes: int = 1000,
     batch_size: int = 32,
@@ -165,7 +192,10 @@ def train_dqn(
     curriculum_window: int = 50,
     curriculum_threshold: float = 0.9,
     max_steps: int = 100,
-    log_path: Optional[str] = "logs/train.jsonl"
+    log_path: Optional[str] = "logs/train.jsonl",
+    checkpoint_path: str = "checkpoints/latest.pt",
+    checkpoint_freq: int = 50,
+    resume: bool = False,
 ) -> None:
     """
     Train DQN agent to solve Sudoku puzzles with curriculum learning.
@@ -187,6 +217,9 @@ def train_dqn(
         curriculum_threshold: Solve rate threshold to increase difficulty
         max_steps: Maximum steps per episode
         log_path: Path to JSONL log file (None to disable logging)
+        checkpoint_path: Path to save/load checkpoints
+        checkpoint_freq: Save checkpoint every N episodes
+        resume: If True, load from checkpoint_path and continue training
     """
     # Detect device
     if torch.cuda.is_available():
@@ -216,10 +249,30 @@ def train_dqn(
     # Training state
     epsilon = epsilon_start
     num_clues = num_clues_start
-    
+    start_episode = 0
+
     # Curriculum learning: track solve rate over recent episodes
     recent_solves: deque = deque(maxlen=curriculum_window)
-    
+
+    # Resume from checkpoint if requested
+    if resume:
+        ckpt_file = Path(checkpoint_path)
+        if ckpt_file.exists():
+            ckpt = load_checkpoint(checkpoint_path, device)
+            policy_net.load_state_dict(ckpt['policy_net'])
+            target_net.load_state_dict(ckpt['target_net'])
+            optimizer.load_state_dict(ckpt['optimizer'])
+            epsilon = ckpt['epsilon']
+            num_clues = ckpt['num_clues']
+            start_episode = ckpt['episode'] + 1
+            recent_solves = deque(ckpt['recent_solves'], maxlen=curriculum_window)
+            print(f"Resumed from checkpoint: episode {start_episode}, epsilon={epsilon:.3f}, clues={num_clues}")
+        else:
+            print(f"No checkpoint found at {checkpoint_path}, starting fresh")
+
+    # Ensure checkpoint directory exists
+    Path(checkpoint_path).parent.mkdir(parents=True, exist_ok=True)
+
     # Setup logging
     log_file = None
     if log_path:
@@ -227,13 +280,13 @@ def train_dqn(
         log_file_path.parent.mkdir(parents=True, exist_ok=True)
         log_file = open(log_file_path, 'a')
         print(f"Logging to: {log_file_path}")
-    
-    print(f"\nStarting training for {num_episodes} episodes...")
-    print(f"Epsilon: {epsilon_start} -> {epsilon_end} (decay: {epsilon_decay})")
-    print(f"Curriculum: {num_clues_start} -> {num_clues_min} clues (threshold: {curriculum_threshold * 100:.0f}% over {curriculum_window} episodes)")
-    print(f"Starting difficulty: {num_clues} clues\n")
-    
-    for episode in range(num_episodes):
+
+    end_episode = start_episode + num_episodes
+    print(f"\nTraining episodes {start_episode} to {end_episode - 1} ({num_episodes} episodes)...")
+    print(f"Epsilon: {epsilon:.3f} -> {epsilon_end} (decay: {epsilon_decay})")
+    print(f"Curriculum: clues={num_clues} -> {num_clues_min} (threshold: {curriculum_threshold * 100:.0f}% over {curriculum_window} episodes)")
+
+    for episode in range(start_episode, end_episode):
         # Reset environment
         state = env.reset(num_clues=num_clues)
         episode_reward = 0.0
@@ -360,11 +413,16 @@ def train_dqn(
         if (episode + 1) % target_update_freq == 0:
             target_net.load_state_dict(policy_net.state_dict())
             print(f"Episode {episode + 1}: Target network updated")
-        
+
+        # Save checkpoint periodically
+        if (episode + 1) % checkpoint_freq == 0:
+            save_checkpoint(checkpoint_path, policy_net, target_net, optimizer,
+                            epsilon, num_clues, episode, recent_solves)
+
         # Print progress
         if (episode + 1) % 10 == 0:
             solve_rate = sum(recent_solves) / len(recent_solves) if recent_solves else 0.0
-            print(f"Episode {episode + 1}/{num_episodes} | "
+            print(f"Episode {episode + 1}/{end_episode} | "
                   f"Difficulty: {num_clues} clues | "
                   f"Steps: {episode_steps} | "
                   f"Reward: {episode_reward:.1f} | "
@@ -372,12 +430,18 @@ def train_dqn(
                   f"Solve rate: {solve_rate * 100:.1f}% | "
                   f"Epsilon: {epsilon:.3f} | "
                   f"Buffer: {len(replay_buffer)}")
-    
+
+    # Save final checkpoint
+    final_episode = end_episode - 1 if num_episodes > 0 else start_episode
+    save_checkpoint(checkpoint_path, policy_net, target_net, optimizer,
+                    epsilon, num_clues, final_episode, recent_solves)
+    print(f"Checkpoint saved to: {checkpoint_path}")
+
     # Close log file
     if log_file:
         log_file.close()
         print(f"\nLog file closed: {log_path}")
-    
+
     print("\nTraining complete!")
 
 
@@ -385,14 +449,21 @@ if __name__ == "__main__":
     # Check if we're running the smoke test or training
     import sys
     
-    if len(sys.argv) > 1 and sys.argv[1] == "train":
-        # Run training with curriculum learning
+    if len(sys.argv) > 1 and sys.argv[1] in ("train", "resume"):
+        import argparse
+        parser = argparse.ArgumentParser()
+        parser.add_argument("command")
+        parser.add_argument("-n", "--episodes", type=int, default=100)
+        parser.add_argument("-c", "--checkpoint", default="checkpoints/latest.pt")
+        args = parser.parse_args()
         train_dqn(
-            num_episodes=100,
+            num_episodes=args.episodes,
             num_clues_start=75,
             num_clues_min=25,
             curriculum_window=50,
-            curriculum_threshold=0.9
+            curriculum_threshold=0.9,
+            checkpoint_path=args.checkpoint,
+            resume=(args.command == "resume"),
         )
     else:
         # Run smoke test for ReplayBuffer
@@ -449,4 +520,5 @@ if __name__ == "__main__":
         assert len(buffer_small) == 5, "Buffer should be capped at capacity"
         
         print("\n✓ All smoke tests passed!")
-        print("\nTo run training, use: uv run python train.py train")
+        print("\nTo run training:  uv run python train.py train -n 1000")
+        print("To resume:        uv run python train.py resume -n 1000 -c checkpoints/latest.pt")
