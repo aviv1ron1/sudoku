@@ -1,8 +1,10 @@
 """Training infrastructure for Sudoku DQN agent."""
 
+import json
 import random
 from collections import deque
-from typing import Tuple
+from pathlib import Path
+from typing import Optional, Tuple
 
 import torch
 import torch.nn as nn
@@ -162,7 +164,8 @@ def train_dqn(
     num_clues_min: int = 25,
     curriculum_window: int = 50,
     curriculum_threshold: float = 0.9,
-    max_steps: int = 100
+    max_steps: int = 100,
+    log_path: Optional[str] = "logs/train.jsonl"
 ) -> None:
     """
     Train DQN agent to solve Sudoku puzzles with curriculum learning.
@@ -183,6 +186,7 @@ def train_dqn(
         curriculum_window: Number of episodes to track for solve rate
         curriculum_threshold: Solve rate threshold to increase difficulty
         max_steps: Maximum steps per episode
+        log_path: Path to JSONL log file (None to disable logging)
     """
     # Detect device
     if torch.cuda.is_available():
@@ -215,6 +219,14 @@ def train_dqn(
     
     # Curriculum learning: track solve rate over recent episodes
     recent_solves: deque = deque(maxlen=curriculum_window)
+    
+    # Setup logging
+    log_file = None
+    if log_path:
+        log_file_path = Path(log_path)
+        log_file_path.parent.mkdir(parents=True, exist_ok=True)
+        log_file = open(log_file_path, 'a')
+        print(f"Logging to: {log_file_path}")
     
     print(f"\nStarting training for {num_episodes} episodes...")
     print(f"Epsilon: {epsilon_start} -> {epsilon_end} (decay: {epsilon_decay})")
@@ -260,6 +272,39 @@ def train_dqn(
             
             if info.get('solved', False):
                 solved = True
+            
+            # Log step to JSONL file
+            if log_file and env.puzzle is not None:
+                # Decode action to cell and digit
+                action_cell = action // 9
+                action_digit = (action % 9) + 1
+                
+                # Get board and givens as flat arrays from cells
+                board_flat = []
+                givens_flat = []
+                for row in env.puzzle.cells:
+                    for cell in row:
+                        board_flat.append(cell.value)
+                        givens_flat.append(cell.given)
+                
+                log_entry = {
+                    "episode": episode,
+                    "step": step,
+                    "difficulty": num_clues,
+                    "epsilon": epsilon,
+                    "board": board_flat,
+                    "givens": givens_flat,
+                    "action": {
+                        "cell": action_cell,
+                        "digit": action_digit
+                    },
+                    "correct": info.get('correct', False),
+                    "reward": reward,
+                    "done": done,
+                    "solved": solved
+                }
+                log_file.write(json.dumps(log_entry) + '\n')
+                log_file.flush()
             
             # Store transition in replay buffer
             replay_buffer.push(state, action, reward, next_state, done)
@@ -327,6 +372,11 @@ def train_dqn(
                   f"Solve rate: {solve_rate * 100:.1f}% | "
                   f"Epsilon: {epsilon:.3f} | "
                   f"Buffer: {len(replay_buffer)}")
+    
+    # Close log file
+    if log_file:
+        log_file.close()
+        print(f"\nLog file closed: {log_path}")
     
     print("\nTraining complete!")
 
