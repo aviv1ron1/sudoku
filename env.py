@@ -108,15 +108,24 @@ class SudokuEnv:
                 'error': 'cell_already_filled'
             }
         
-        # Place the digit
-        self.puzzle.set(row, col, digit, given=False)
-        
-        # Check if correct
+        # Check if digit is correct BEFORE placing it
         correct_digit = self.solution.get(row, col)
         is_correct = (digit == correct_digit)
         
-        # Calculate reward
-        reward = 1.0 if is_correct else -1.0
+        # If wrong digit, end episode immediately without placing it
+        if not is_correct:
+            return self._encode_board(self.puzzle), -1.0, True, {
+                'correct': False,
+                'solved': False,
+                'cell': (row, col),
+                'digit': digit
+            }
+        
+        # Place the correct digit
+        self.puzzle.set(row, col, digit, given=False)
+        
+        # Calculate reward for correct placement
+        reward = 1.0
         
         # Check if board is complete
         is_complete = all(

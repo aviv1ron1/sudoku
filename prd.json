@@ -1,67 +1,42 @@
 {
   "project": "SudokuRL",
-  "branchName": "ralph/training-replay-viewer",
-  "description": "HTML-based training replay viewer that loads JSONL training logs and plays back the agent's steps visually on a Sudoku board.",
+  "baseBranch": "fixing_learning",
+  "branchName": "ralph/env-reward-shaping",
+  "description": "Improve RL training signal by ending episodes on wrong placements and adding constraint-based reward shaping",
   "userStories": [
     {
       "id": "US-001",
-      "title": "JSONL file loader",
-      "description": "As a user, I want to load a JSONL training log file so I can visualize the training process.",
+      "title": "End episode immediately on wrong digit placement",
+      "description": "As a developer, I want wrong digit placements to end the episode immediately without placing the digit on the board, so the agent gets clearer training signal.",
       "acceptanceCriteria": [
-        "frontend/replay.html has a file input button labeled 'Load Log'",
-        "Accepts .jsonl files via file picker",
-        "Parses each line as JSON and stores all steps in an array",
-        "After loading, displays total number of steps and episodes found",
-        "Shows error message if file is invalid or empty"
+        "In env.py step(), if digit != correct_digit, set done=True and do NOT place the digit on the board",
+        "Wrong placement returns the board state unchanged (no call to self.puzzle.set())",
+        "Correct placements still place the digit and continue the episode",
+        "Episode ends with done=True and solved=True when all cells are correctly filled",
+        "Solve bonus of +10 is still awarded when puzzle is solved",
+        "Smoke test passes: uv run python env.py",
+        "Typecheck passes"
       ],
       "priority": 1,
-      "passes": true,
-      "notes": "Each JSONL line has: episode, step, difficulty, epsilon, board (flat 81-int array), givens (flat 81-bool array), action ({cell, digit}), correct (bool), reward, done, solved"
+      "passes": false,
+      "notes": "Current behavior (env.py step() method): wrong digits are placed on the board and episode continues until board is full. New behavior: wrong digit = immediate episode termination with clean board."
     },
     {
       "id": "US-002",
-      "title": "Board rendering for replay step",
-      "description": "As a user, I want to see the Sudoku board state at each step so I can understand what the agent sees.",
+      "title": "Add constraint-based reward shaping for wrong placements",
+      "description": "As a developer, I want wrong placements to receive different penalties based on whether they violate Sudoku constraints, so the agent learns to respect row/col/box rules.",
       "acceptanceCriteria": [
-        "9x9 Sudoku grid rendered as an HTML table with thick borders at 3x3 box boundaries",
-        "Given cells (givens[i] == true) shown with gray background",
-        "Empty cells (board[i] == 0) shown as blank",
-        "Filled non-given cells shown with normal background",
-        "The action cell highlighted: green background if correct==true, red background if correct==false",
-        "The action digit displayed in the action cell"
+        "Add _violates_constraints(row, col, digit) helper method to SudokuEnv that checks if digit already exists in the same row, column, or 3x3 box",
+        "Correct placement reward remains +1.0",
+        "Wrong placement that does NOT violate constraints gets reward -0.5",
+        "Wrong placement that violates constraints gets reward -1.0",
+        "Constraint check uses current puzzle state (not solution)",
+        "Smoke test passes: uv run python env.py",
+        "Typecheck passes"
       ],
       "priority": 2,
-      "passes": true,
-      "notes": "Board is a flat 81-element array. Cell index i maps to row=floor(i/9), col=i%9. Action.cell is the flat index, action.digit is the value placed."
-    },
-    {
-      "id": "US-003",
-      "title": "Playback controls",
-      "description": "As a user, I want play, pause, and stop buttons plus a speed slider so I can control the replay.",
-      "acceptanceCriteria": [
-        "Play button starts auto-advancing through steps",
-        "Pause button stops auto-advance, keeping current position",
-        "Stop button stops playback and resets to step 0",
-        "Speed slider controls delay between steps (range: 50ms to 2000ms)",
-        "Step forward and step back buttons for manual single-step navigation",
-        "All controls disabled until a log file is loaded"
-      ],
-      "priority": 3,
-      "passes": true,
-      "notes": ""
-    },
-    {
-      "id": "US-004",
-      "title": "Step info panel",
-      "description": "As a user, I want to see metadata about each step so I can understand the agent's progress.",
-      "acceptanceCriteria": [
-        "Info panel displays: episode number, step number within episode, total step index, difficulty (num clues), epsilon value, reward for this step, action taken (cell + digit), correct/wrong indicator",
-        "Panel also shows whether the episode ended (done) and whether the puzzle was solved",
-        "Info panel updates on every step change"
-      ],
-      "priority": 4,
-      "passes": true,
-      "notes": ""
+      "passes": false,
+      "notes": "Depends on US-001 since wrong placements now end the episode. The reward shaping gives partial credit for plausible-but-wrong guesses vs clearly invalid ones."
     }
   ]
 }
