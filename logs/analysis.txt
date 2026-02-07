@@ -1,0 +1,49 @@
+=== Training Summary: logs/train.jsonl ===
+Episodes: 2000
+Total steps: 13800
+
+Episodes solved: 0 / 2000 (0.0%)
+
+Solve rate (rolling window=50):
+  Episode    49:   0.0%
+  Episode    99:   0.0%
+  Episode   199:   0.0%
+  Episode   499:   0.0%
+  Episode   999:   0.0%
+  Episode  1999:   0.0%
+
+Accuracy (avg over 100-episode buckets):
+  First 100: 10.7%
+  Last  100: 10.3%
+
+Total reward (avg over 100-episode buckets):
+  First 100: -18.86
+  Last  100: -4.76
+
+Difficulty: started at 75, ended at 75
+  (never changed)
+
+Epsilon: started at 1.0000, ended at 0.0500
+
+Last 20 episodes:
+     Ep Steps   Reward    Acc Solved Clues    Eps
+   1980     6     -6.0   0.0%     no    75 0.0500
+   1981     6     -6.0   0.0%     no    75 0.0500
+   1982     6     -4.0  16.7%     no    75 0.0500
+   1983     6     -6.0   0.0%     no    75 0.0500
+   1984     6     -6.0   0.0%     no    75 0.0500
+   1985     6     -6.0   0.0%     no    75 0.0500
+   1986     6     -6.0   0.0%     no    75 0.0500
+   1987     6     -6.0   0.0%     no    75 0.0500
+   1988     6     -6.0   0.0%     no    75 0.0500
+   1989     6     -6.0   0.0%     no    75 0.0500
+   1990     6     -6.0   0.0%     no    75 0.0500
+   1991     6     -6.0   0.0%     no    75 0.0500
+   1992     6     -6.0   0.0%     no    75 0.0500
+   1993     6     -6.0   0.0%     no    75 0.0500
+   1994     6     -6.0   0.0%     no    75 0.0500
+   1995     6     -4.0  16.7%     no    75 0.0500
+   1996     6     -6.0   0.0%     no    75 0.0500
+   1997     6     -2.0  33.3%     no    75 0.0500
+   1998     6     -6.0   0.0%     no    75 0.0500
+   1999     6     -4.0  16.7%     no    75 0.0500

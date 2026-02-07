@@ -131,12 +131,10 @@ def analyze(path: str):
 
 if __name__ == "__main__":
     log_path = sys.argv[1] if len(sys.argv) > 1 else "logs/train.jsonl"
-    output_path = sys.argv[2] if len(sys.argv) > 2 else None
+    output_path = str(Path(log_path).parent / "analysis.txt")
 
     summary = analyze(log_path)
     print(summary)
 
-    if output_path:
-        Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-        Path(output_path).write_text(summary + "\n")
-        print(f"\nSaved to {output_path}")
+    Path(output_path).write_text(summary + "\n")
+    print(f"\nSaved to {output_path}")
