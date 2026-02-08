@@ -10,8 +10,8 @@ window.addEventListener('message', async (event) => {
   const { fixedcells, cellcontent, error } = event.data;
 
   if (error) {
-    console.error('Extraction error:', error);
-    chrome.runtime.sendMessage({ type: 'status', status: 'failed' });
+    console.log('No puzzle on this page:', error);
+    chrome.runtime.sendMessage({ type: 'status', status: 'no_puzzle' });
     return;
   }
 

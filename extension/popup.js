@@ -1,5 +1,6 @@
 // DOM elements
-const toggleButton = document.getElementById('toggleButton');
+const browseButton = document.getElementById('browseButton');
+const solveButton = document.getElementById('solveButton');
 const difficultySelect = document.getElementById('difficulty');
 const statusDiv = document.getElementById('status');
 
@@ -21,6 +22,9 @@ chrome.runtime.onMessage.addListener((message) => {
       case 'failed':
         setStatus('Failed', 'failed');
         break;
+      case 'no_puzzle':
+        setStatus('No puzzle found on page', '');
+        break;
       case 'server_error':
         setStatus('Server not running - start solve_server.py first', 'failed');
         break;
@@ -28,7 +32,8 @@ chrome.runtime.onMessage.addListener((message) => {
   }
 });
 
-toggleButton.addEventListener('click', async () => {
+// Browse: navigate to a new puzzle URL
+browseButton.addEventListener('click', async () => {
   const difficulty = difficultySelect.value;
   const url = `https://www.livesudoku.com/he/sudoku/${difficulty}`;
 
@@ -36,11 +41,22 @@ toggleButton.addEventListener('click', async () => {
 
   setStatus('Loading puzzle...', 'loading');
 
-  // Delegate to background worker (survives popup closing)
   chrome.runtime.sendMessage({
-    type: 'start_solving',
+    type: 'browse',
     tabId: tab.id,
     url: url
+  });
+});
+
+// Solve: solve the puzzle on the current page
+solveButton.addEventListener('click', async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+
+  setStatus('Solving...', 'solving');
+
+  chrome.runtime.sendMessage({
+    type: 'solve',
+    tabId: tab.id
   });
 });
 
