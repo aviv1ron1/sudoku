@@ -1,0 +1,6 @@
+{"id":"06c4200a-6d29-4dd2-a387-5d861b3f0c9e","ts":"2026-02-08T09:40:21.148Z","path":"/Users/avivron/projects/suduko/solve_server.py","version":"1.0.0","taskID":"acf41f07-a0a8-44f7-a2ed-96eae96d85b2"}
+{"id":"2e59648a-be5b-4a6a-a7d5-3f428e7ffeb0","ts":"2026-02-08T09:40:49.648Z","path":"/Users/avivron/projects/suduko/extension/manifest.json","version":"1.0.0","taskID":"acf41f07-a0a8-44f7-a2ed-96eae96d85b2"}
+{"id":"f600c69c-c1ed-4dc0-a985-1a9e29cc3abc","ts":"2026-02-08T09:40:57.281Z","path":"/Users/avivron/projects/suduko/extension/popup.html","version":"1.0.0","taskID":"acf41f07-a0a8-44f7-a2ed-96eae96d85b2"}
+{"id":"bb6aa7fd-42b6-4249-8dc8-40b1ef49024e","ts":"2026-02-08T09:41:08.058Z","path":"/Users/avivron/projects/suduko/extension/popup.js","version":"1.0.0","taskID":"acf41f07-a0a8-44f7-a2ed-96eae96d85b2"}
+{"id":"d6447505-3642-4d4c-ba86-3f15143e3d3a","ts":"2026-02-08T09:41:25.521Z","path":"/Users/avivron/projects/suduko/extension/content.js","version":"1.0.0","taskID":"acf41f07-a0a8-44f7-a2ed-96eae96d85b2"}
+{"id":"42ea8b4c-d7cd-40c2-80a6-4a623a5c52e3","ts":"2026-02-08T09:42:40.598Z","path":"/Users/avivron/projects/suduko/extension/icon.png","version":"1.0.0","taskID":"acf41f07-a0a8-44f7-a2ed-96eae96d85b2"}
