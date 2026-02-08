@@ -1,41 +1,66 @@
 {
   "project": "SudokuRL",
-  "baseBranch": "random_clues",
-  "branchName": "ralph/random-clues",
-  "description": "Modify the curriculum learning in train.py so that each episode samples a random number of clues from a range (frontier to start), instead of always training at the current difficulty. Also make promotion more aggressive since the model continuously practices easier puzzles.",
+  "baseBranch": "chrome_ext",
+  "branchName": "ralph/chrome-extension",
+  "description": "Build a Chrome extension that plays Sudoku on livesudoku.com using our trained model, plus a local HTTP server that wraps solve.py",
   "userStories": [
     {
       "id": "US-001",
-      "title": "Randomize puzzle difficulty each episode",
-      "description": "As a user, I want each training episode to sample a random number of clues from a range between the current frontier difficulty and the starting difficulty, so the model doesn't forget how to solve easier puzzles while learning harder ones.",
+      "title": "Create a local HTTP server wrapping solve.py",
+      "description": "As a user, I want a local server I can start that accepts puzzle data and returns the solution using our trained model.",
       "acceptanceCriteria": [
-        "In train_dqn, instead of always using num_clues for env.reset(), each episode samples a random clue count from the range [num_clues, num_clues_start] (inclusive on both ends)",
-        "The sampling is uniform random using random.randint(num_clues, num_clues_start)",
-        "num_clues still tracks the frontier (hardest difficulty unlocked so far) and still decreases via the existing curriculum promotion logic",
-        "The solve rate window (recent_solves) is only updated for episodes at the frontier difficulty (where sampled clues == num_clues), since easier puzzles shouldn't count toward promotion",
-        "The JSONL log records the actual sampled clue count used for that episode (the 'difficulty' field), not the frontier",
-        "The print/log output at episode milestones shows both the frontier num_clues and the sampled clue count for that episode",
-        "Add a new parameter clue_range_enabled: bool = True (default True) to train_dqn, with a corresponding --no-clue-range CLI flag that disables this and falls back to the old fixed-difficulty behavior",
-        "When clue_range_enabled is False, behavior is identical to the current code (always use num_clues)"
+        "New file solve_server.py in the project root",
+        "Uses Python's http.server module (stdlib only, no Flask/FastAPI)",
+        "Listens on localhost:5555 by default, configurable via --port CLI arg",
+        "Accepts --checkpoint CLI arg (default checkpoints/latest.pt) to specify which model to load",
+        "Model is loaded once at startup, kept in memory for all requests",
+        "Serves a single POST endpoint at /solve",
+        "Request body is JSON: {\"board\": [[9 lists of 9 ints]]} where 0 = empty cell",
+        "Response is JSON: {\"success\": bool, \"solution\": [[9 lists of 9 ints]], \"stats\": {\"logical_moves\": int, \"model_queries\": int, \"backtracks\": int}}",
+        "If solve fails, success is false and solution is null",
+        "Sets CORS headers (Access-Control-Allow-Origin: *) so the Chrome extension can call it",
+        "Also handles OPTIONS preflight requests for CORS",
+        "Prints to stdout when it starts (port, checkpoint path) and for each request (puzzle hash, solved/failed, stats)",
+        "Example usage: uv run python solve_server.py --checkpoint checkpoints/take4_1000.pt"
       ],
       "priority": 1,
-      "passes": true,
-      "notes": "The key change is on line 297 of train.py where env.reset(num_clues=num_clues) is called. Replace with: actual_clues = random.randint(num_clues, num_clues_start) if clue_range_enabled else num_clues, then env.reset(num_clues=actual_clues). For the solve rate tracking (around line 414), only append to recent_solves when actual_clues == num_clues. This ensures promotion is based on performance at the hardest difficulty, not inflated by easy puzzles."
+      "notes": "Import solve_puzzle from solve.py and SudokuDQN from model.py. Convert board list to numpy array with np.array(board). Device detection: torch.device('mps' if torch.backends.mps.is_available() else 'cpu'). Load model same as solve.py __main__: torch.load(path, map_location=device, weights_only=True), model.load_state_dict(ckpt['policy_net']), model.eval(). For the HTTP server, subclass http.server.BaseHTTPRequestHandler, implement do_POST and do_OPTIONS. Use json.loads/json.dumps for request/response. The solution board should be converted from numpy back to nested lists via .tolist()."
     },
     {
       "id": "US-002",
-      "title": "More aggressive curriculum defaults for randomized training",
-      "description": "As a user, since the model now continuously practices easier puzzles and won't forget them, I want more aggressive curriculum progression so it reaches harder difficulties faster.",
+      "title": "Create Chrome extension with popup UI",
+      "description": "As a user, I want a Chrome extension with a simple popup that lets me choose a difficulty and start/stop the solver on livesudoku.com.",
       "acceptanceCriteria": [
-        "Change the default curriculum_threshold from 0.7 to 0.6 (promote at 60% solve rate at frontier)",
-        "Change the default curriculum_drop from 2 to 3 (drop 3 clues per promotion instead of 2)",
-        "Change the default epsilon_on_promote from 0.3 to 0.4 (more exploration at new difficulty since it's a bigger jump)",
-        "These are just default changes - all three remain configurable via CLI arguments (--curriculum-threshold, --curriculum-drop, --epsilon-on-promote)",
-        "Update the print statement that shows curriculum config to also indicate whether clue range is enabled"
+        "Extension files live in a new directory: extension/ in the project root",
+        "manifest.json uses Manifest V3 with permissions: activeTab, scripting",
+        "host_permissions for https://www.livesudoku.com/*",
+        "Popup (popup.html + popup.js) contains: a dropdown select with options Easy, Medium, Hard, Evil (values: easy, medium, hard, evil), and a single Start/Stop toggle button",
+        "The popup is minimal and clean - no fancy styling needed, just functional",
+        "When Start is pressed with a difficulty selected: the button text changes to Stop, the extension navigates the current tab to https://www.livesudoku.com/he/sudoku/{difficulty}",
+        "After navigation completes, the extension waits 2 seconds for the page to fully load, then injects the content script to extract and solve the puzzle",
+        "When Stop is pressed: any in-progress solving is cancelled, button reverts to Start",
+        "The popup shows a small status line below the button: 'Idle', 'Loading puzzle...', 'Solving...', 'Solved!', or 'Failed'"
       ],
       "priority": 1,
-      "passes": true,
-      "notes": "These defaults are in the train_dqn function signature (around line 192) and in the argparse defaults (around line 484). Change both places. The rationale: with randomized clues the model maintains broad competence, so we can afford to push the frontier faster. The 0.6 threshold means we don't need 90% mastery before moving on since the model will keep getting practice at that level anyway."
+      "notes": "Use chrome.tabs.update to navigate to the puzzle URL. Use chrome.scripting.executeScript to inject the content script after navigation. The popup communicates with the content script via chrome.tabs.sendMessage / chrome.runtime.onMessage. Store the active state so Stop can cancel."
+    },
+    {
+      "id": "US-003",
+      "title": "Content script to extract puzzle, solve via server, and fill in the answer",
+      "description": "As a user, when the extension is activated on a livesudoku.com puzzle page, it should read the puzzle from the page, send it to our local server, and type in the solution.",
+      "acceptanceCriteria": [
+        "Content script is extension/content.js, injected programmatically (not via manifest content_scripts)",
+        "Extracts the puzzle by reading the global JS variables on the page: window.fixedcells (array of 81, 1=given 0=empty) and window.cellcontent (array of 81, digit values for givens)",
+        "Since content scripts can't directly access page JS globals, inject a small inline script into the page that reads fixedcells and cellcontent, serializes them, and posts them back via window.postMessage",
+        "Converts the flat 81-element arrays into a 9x9 nested array (row-major: index = row*9 + col), with 0 for empty cells",
+        "Sends the board to http://localhost:5555/solve via fetch POST with JSON body",
+        "On success, fills in the solution by setting each empty cell: for each cell index i where fixedcells[i] == 0, inject script that sets cellcontent[i] = solution_digit and calls displaycell(i) to update the visual",
+        "Fills cells one at a time with a 100ms delay between each for visual effect (looks like it's typing)",
+        "Sends a message back to the popup with the result status (solved/failed) so the popup can update its status line",
+        "If the fetch to localhost:5555 fails (server not running), sends an error message back to popup with status 'Server not running - start solve_server.py first'"
+      ],
+      "priority": 1,
+      "notes": "The livesudoku.com page has these globals: cellcontent[0..80] (cell values), fixedcells[0..80] (1=given, 0=empty), displaycell(i) (re-renders cell i). To access page globals from a content script, use the technique of injecting a <script> tag into the page. For extraction: create a script element that does document.dispatchEvent(new CustomEvent('sudoku-data', {detail: {fixedcells: fixedcells, cellcontent: cellcontent}})), and listen for that event in the content script. For filling in answers: inject a script that does cellcontent[i] = digit; displaycell(i); for each empty cell. The 100ms delay makes it visually satisfying and also avoids any rate limiting."
     }
   ]
 }
