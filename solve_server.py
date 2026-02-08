@@ -29,6 +29,7 @@ class SolveHandler(BaseHTTPRequestHandler):
     # Class variables set by main()
     model: Optional[SudokuDQN] = None
     device: Optional[torch.device] = None
+    max_attempts: int = 1000
     
     def log_message(self, format, *args):
         """Override to customize logging format."""
@@ -70,7 +71,8 @@ class SolveHandler(BaseHTTPRequestHandler):
                 return
             
             board_list = data['board']
-            
+            print(f"Received board: {json.dumps(board_list)[:200]}")
+
             # Validate board structure
             if not isinstance(board_list, list) or len(board_list) != 9:
                 self.send_response(400)
@@ -103,7 +105,7 @@ class SolveHandler(BaseHTTPRequestHandler):
                 self.model, 
                 self.device,
                 max_depth=100,
-                max_attempts=1000
+                max_attempts=self.max_attempts
             )
             
             # Prepare response
@@ -183,7 +185,13 @@ Examples:
         default='checkpoints/latest.pt',
         help='Path to model checkpoint (default: checkpoints/latest.pt)'
     )
-    
+    parser.add_argument(
+        '--max-attempts',
+        type=int,
+        default=1000,
+        help='Maximum model queries per puzzle (default: 1000)'
+    )
+
     args = parser.parse_args()
     
     # Setup device
@@ -199,6 +207,7 @@ Examples:
     # Set class variables for handler
     SolveHandler.model = model
     SolveHandler.device = device
+    SolveHandler.max_attempts = args.max_attempts
     
     # Start server
     server = HTTPServer(('localhost', args.port), SolveHandler)

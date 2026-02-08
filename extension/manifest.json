@@ -10,6 +10,9 @@
   "host_permissions": [
     "https://www.livesudoku.com/*"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_title": "Sudoku Solver"

@@ -8,6 +8,7 @@
       "id": "US-001",
       "title": "Create a local HTTP server wrapping solve.py",
       "description": "As a user, I want a local server I can start that accepts puzzle data and returns the solution using our trained model.",
+      "passes": true,
       "acceptanceCriteria": [
         "New file solve_server.py in the project root",
         "Uses Python's http.server module (stdlib only, no Flask/FastAPI)",
@@ -30,6 +31,7 @@
       "id": "US-002",
       "title": "Create Chrome extension with popup UI",
       "description": "As a user, I want a Chrome extension with a simple popup that lets me choose a difficulty and start/stop the solver on livesudoku.com.",
+      "passes": true,
       "acceptanceCriteria": [
         "Extension files live in a new directory: extension/ in the project root",
         "manifest.json uses Manifest V3 with permissions: activeTab, scripting",
@@ -48,6 +50,7 @@
       "id": "US-003",
       "title": "Content script to extract puzzle, solve via server, and fill in the answer",
       "description": "As a user, when the extension is activated on a livesudoku.com puzzle page, it should read the puzzle from the page, send it to our local server, and type in the solution.",
+      "passes": true,
       "acceptanceCriteria": [
         "Content script is extension/content.js, injected programmatically (not via manifest content_scripts)",
         "Extracts the puzzle by reading the global JS variables on the page: window.fixedcells (array of 81, 1=given 0=empty) and window.cellcontent (array of 81, digit values for givens)",
