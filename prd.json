@@ -1,7 +1,7 @@
 {
   "project": "SudokuRL",
   "baseBranch": "random_clues",
-  "branchName": "ralph/random-clues",
+  "branchName": "ralph/random-clues-temp",
   "description": "Modify the curriculum learning in train.py so that each episode samples a random number of clues from a range (frontier to start), instead of always training at the current difficulty. Also make promotion more aggressive since the model continuously practices easier puzzles.",
   "userStories": [
     {
@@ -19,6 +19,7 @@
         "When clue_range_enabled is False, behavior is identical to the current code (always use num_clues)"
       ],
       "priority": 1,
+      "passes": true,
       "notes": "The key change is on line 297 of train.py where env.reset(num_clues=num_clues) is called. Replace with: actual_clues = random.randint(num_clues, num_clues_start) if clue_range_enabled else num_clues, then env.reset(num_clues=actual_clues). For the solve rate tracking (around line 414), only append to recent_solves when actual_clues == num_clues. This ensures promotion is based on performance at the hardest difficulty, not inflated by easy puzzles."
     },
     {
@@ -33,6 +34,7 @@
         "Update the print statement that shows curriculum config to also indicate whether clue range is enabled"
       ],
       "priority": 1,
+      "passes": true,
       "notes": "These defaults are in the train_dqn function signature (around line 192) and in the argparse defaults (around line 484). Change both places. The rationale: with randomized clues the model maintains broad competence, so we can afford to push the frontier faster. The 0.6 threshold means we don't need 90% mastery before moving on since the model will keep getting practice at that level anyway."
     }
   ]
