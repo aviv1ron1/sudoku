@@ -1,0 +1,2 @@
+checkpoint,num_puzzles,num_clues,solved,solve_rate,avg_model_queries,avg_backtracks,avg_logical_moves
+take45_2k.pt,1000,17,828,0.83,186.1,340.7,3336.0

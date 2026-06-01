@@ -1,0 +1,69 @@
+{
+  "project": "SudokuRL",
+  "baseBranch": "chrome_ext",
+  "branchName": "ralph/chrome-extension",
+  "description": "Build a Chrome extension that plays Sudoku on livesudoku.com using our trained model, plus a local HTTP server that wraps solve.py",
+  "userStories": [
+    {
+      "id": "US-001",
+      "title": "Create a local HTTP server wrapping solve.py",
+      "description": "As a user, I want a local server I can start that accepts puzzle data and returns the solution using our trained model.",
+      "passes": true,
+      "acceptanceCriteria": [
+        "New file solve_server.py in the project root",
+        "Uses Python's http.server module (stdlib only, no Flask/FastAPI)",
+        "Listens on localhost:5555 by default, configurable via --port CLI arg",
+        "Accepts --checkpoint CLI arg (default checkpoints/latest.pt) to specify which model to load",
+        "Model is loaded once at startup, kept in memory for all requests",
+        "Serves a single POST endpoint at /solve",
+        "Request body is JSON: {\"board\": [[9 lists of 9 ints]]} where 0 = empty cell",
+        "Response is JSON: {\"success\": bool, \"solution\": [[9 lists of 9 ints]], \"stats\": {\"logical_moves\": int, \"model_queries\": int, \"backtracks\": int}}",
+        "If solve fails, success is false and solution is null",
+        "Sets CORS headers (Access-Control-Allow-Origin: *) so the Chrome extension can call it",
+        "Also handles OPTIONS preflight requests for CORS",
+        "Prints to stdout when it starts (port, checkpoint path) and for each request (puzzle hash, solved/failed, stats)",
+        "Example usage: uv run python solve_server.py --checkpoint checkpoints/take4_1000.pt"
+      ],
+      "priority": 1,
+      "notes": "Import solve_puzzle from solve.py and SudokuDQN from model.py. Convert board list to numpy array with np.array(board). Device detection: torch.device('mps' if torch.backends.mps.is_available() else 'cpu'). Load model same as solve.py __main__: torch.load(path, map_location=device, weights_only=True), model.load_state_dict(ckpt['policy_net']), model.eval(). For the HTTP server, subclass http.server.BaseHTTPRequestHandler, implement do_POST and do_OPTIONS. Use json.loads/json.dumps for request/response. The solution board should be converted from numpy back to nested lists via .tolist()."
+    },
+    {
+      "id": "US-002",
+      "title": "Create Chrome extension with popup UI",
+      "description": "As a user, I want a Chrome extension with a simple popup that lets me choose a difficulty and start/stop the solver on livesudoku.com.",
+      "passes": true,
+      "acceptanceCriteria": [
+        "Extension files live in a new directory: extension/ in the project root",
+        "manifest.json uses Manifest V3 with permissions: activeTab, scripting",
+        "host_permissions for https://www.livesudoku.com/*",
+        "Popup (popup.html + popup.js) contains: a dropdown select with options Easy, Medium, Hard, Evil (values: easy, medium, hard, evil), and a single Start/Stop toggle button",
+        "The popup is minimal and clean - no fancy styling needed, just functional",
+        "When Start is pressed with a difficulty selected: the button text changes to Stop, the extension navigates the current tab to https://www.livesudoku.com/he/sudoku/{difficulty}",
+        "After navigation completes, the extension waits 2 seconds for the page to fully load, then injects the content script to extract and solve the puzzle",
+        "When Stop is pressed: any in-progress solving is cancelled, button reverts to Start",
+        "The popup shows a small status line below the button: 'Idle', 'Loading puzzle...', 'Solving...', 'Solved!', or 'Failed'"
+      ],
+      "priority": 1,
+      "notes": "Use chrome.tabs.update to navigate to the puzzle URL. Use chrome.scripting.executeScript to inject the content script after navigation. The popup communicates with the content script via chrome.tabs.sendMessage / chrome.runtime.onMessage. Store the active state so Stop can cancel."
+    },
+    {
+      "id": "US-003",
+      "title": "Content script to extract puzzle, solve via server, and fill in the answer",
+      "description": "As a user, when the extension is activated on a livesudoku.com puzzle page, it should read the puzzle from the page, send it to our local server, and type in the solution.",
+      "passes": true,
+      "acceptanceCriteria": [
+        "Content script is extension/content.js, injected programmatically (not via manifest content_scripts)",
+        "Extracts the puzzle by reading the global JS variables on the page: window.fixedcells (array of 81, 1=given 0=empty) and window.cellcontent (array of 81, digit values for givens)",
+        "Since content scripts can't directly access page JS globals, inject a small inline script into the page that reads fixedcells and cellcontent, serializes them, and posts them back via window.postMessage",
+        "Converts the flat 81-element arrays into a 9x9 nested array (row-major: index = row*9 + col), with 0 for empty cells",
+        "Sends the board to http://localhost:5555/solve via fetch POST with JSON body",
+        "On success, fills in the solution by setting each empty cell: for each cell index i where fixedcells[i] == 0, inject script that sets cellcontent[i] = solution_digit and calls displaycell(i) to update the visual",
+        "Fills cells one at a time with a 100ms delay between each for visual effect (looks like it's typing)",
+        "Sends a message back to the popup with the result status (solved/failed) so the popup can update its status line",
+        "If the fetch to localhost:5555 fails (server not running), sends an error message back to popup with status 'Server not running - start solve_server.py first'"
+      ],
+      "priority": 1,
+      "notes": "The livesudoku.com page has these globals: cellcontent[0..80] (cell values), fixedcells[0..80] (1=given, 0=empty), displaycell(i) (re-renders cell i). To access page globals from a content script, use the technique of injecting a <script> tag into the page. For extraction: create a script element that does document.dispatchEvent(new CustomEvent('sudoku-data', {detail: {fixedcells: fixedcells, cellcontent: cellcontent}})), and listen for that event in the content script. For filling in answers: inject a script that does cellcontent[i] = digit; displaycell(i); for each empty cell. The 100ms delay makes it visually satisfying and also avoids any rate limiting."
+    }
+  ]
+}

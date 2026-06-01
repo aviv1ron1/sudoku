@@ -1,15 +1,58 @@
 # Ralph Progress Log
-Started: Sat Feb  7 16:07:35 IST 2026
+Started: Sun Feb  8 12:03:37 IST 2026
 ---
 
-## 2026-02-07 14:09 - US-001
-- Implemented play.py script to run trained DQN model on single puzzle
-- Files changed: play.py (new), prd.json (updated)
+## Codebase Patterns
+- The solve.py module uses constraint-based solving with logical deduction first, then model-guided search
+- Server uses stdlib http.server.BaseHTTPRequestHandler - no external dependencies needed
+- CORS headers are critical for Chrome extension to call the server (Access-Control-Allow-Origin: *)
+- Chrome extension Manifest V3 requires explicit permissions: activeTab, scripting, and host_permissions
+- Content scripts cannot directly access page globals - must inject inline script and use postMessage/CustomEvent
+- livesudoku.com exposes: window.fixedcells (1=given, 0=empty), window.cellcontent (digit values), window.displaycell(i) (re-render cell)
+
+---
+
+## 2026-02-08 12:06 - US-001
+- Implemented solve_server.py - HTTP server wrapping solve.py
+- Files changed: solve_server.py (new file, 219 lines)
+- Server successfully tested with curl - solved test puzzle using only logical moves (51 logical moves, 0 model queries, 0 backtracks)
 - **Learnings for future iterations:**
-  - Checkpoint loading pattern: `torch.load(path, map_location=device, weights_only=False)` then `policy_net.load_state_dict(checkpoint['policy_net'])`
-  - Action masking for greedy selection: mask invalid actions with `-inf`, then `argmax()` on masked Q-values
-  - JSONL logging format matches train.py: episode, step, difficulty, epsilon, board (flat), givens (flat), action {cell, digit}, correct, reward, done, solved
-  - For play mode: episode=0, epsilon=0.0 (pure exploitation), model in eval mode
-  - Device auto-detection works across CUDA/MPS/CPU with same code
-  - Typecheck with `uv run mypy play.py` (without --strict) passes cleanly
+  - The solve.py module uses constraint-based solving with logical deduction first, then model-guided search
+  - Server uses stdlib http.server.BaseHTTPRequestHandler - no external dependencies needed
+  - CORS headers are critical for Chrome extension to call the server (Access-Control-Allow-Origin: *)
+  - Must handle both POST and OPTIONS (preflight) requests for CORS
+  - Model is loaded once at startup and kept in memory for all requests (efficient)
+  - Device detection: torch.device('mps' if torch.backends.mps.is_available() else 'cpu')
+  - Board conversion: numpy array to/from nested lists via .tolist()
+  - Server logs puzzle hash (MD5 of board bytes) for tracking
+  - Running server in background requires proper process management - use nohup or timeout for testing
+---
+
+## 2026-02-08 12:07 - US-002
+- Implemented Chrome extension popup UI
+- Files changed: extension/manifest.json, extension/popup.html, extension/popup.js (3 new files, 222 lines total)
+- **Learnings for future iterations:**
+  - Chrome Manifest V3 requires explicit permissions array and host_permissions array
+  - Removed icon references from manifest since we don't have icon files yet
+  - Popup uses chrome.tabs.update to navigate to puzzle URL
+  - chrome.scripting.executeScript injects content script programmatically after navigation
+  - chrome.tabs.onUpdated listener waits for page load completion (changeInfo.status === 'complete')
+  - 2-second delay after page load ensures puzzle JS globals are initialized
+  - Popup communicates with content script via chrome.runtime.sendMessage/onMessage
+  - Status updates flow from content script back to popup for UI feedback
+---
+
+## 2026-02-08 12:07 - US-003
+- Implemented content script for puzzle extraction and solving
+- Files changed: extension/content.js (new file, 172 lines)
+- **Learnings for future iterations:**
+  - Content scripts run in isolated context - cannot directly access page window globals
+  - Solution: inject inline <script> tag into page DOM to access window.fixedcells and window.cellcontent
+  - Use CustomEvent with document.dispatchEvent/addEventListener to pass data from page context to content script
+  - livesudoku.com puzzle format: fixedcells[0..80] (1=given, 0=empty), cellcontent[0..80] (digit values)
+  - Convert flat 81-element array to 9x9 board: index = row*9 + col
+  - Fetch to localhost:5555 requires CORS headers (already handled by server)
+  - Fill solution by injecting script that sets cellcontent[i] and calls displaycell(i) for each empty cell
+  - 100ms delay between cell fills creates satisfying visual typing effect
+  - Error handling distinguishes between server not running vs other failures
 ---

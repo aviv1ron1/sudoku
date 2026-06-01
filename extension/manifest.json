@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Sudoku Solver",
+  "version": "1.0",
+  "description": "Automatically solves Sudoku puzzles on livesudoku.com using a trained DQN model",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://www.livesudoku.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Sudoku Solver"
+  }
+}

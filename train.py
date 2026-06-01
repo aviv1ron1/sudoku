@@ -190,9 +190,10 @@ def train_dqn(
     num_clues_start: int = 75,
     num_clues_min: int = 25,
     curriculum_window: int = 50,
-    curriculum_threshold: float = 0.7,
-    curriculum_drop: int = 2,
-    epsilon_on_promote: float = 0.3,
+    curriculum_threshold: float = 0.6,
+    curriculum_drop: int = 3,
+    epsilon_on_promote: float = 0.4,
+    clue_range_enabled: bool = True,
     max_steps: int = 100,
     log_path: Optional[str] = "logs/train.jsonl",
     log_freq: int = 20,
@@ -290,11 +291,15 @@ def train_dqn(
     end_episode = start_episode + num_episodes
     print(f"\nTraining episodes {start_episode} to {end_episode - 1} ({num_episodes} episodes)...")
     print(f"Epsilon: {epsilon:.3f} -> {epsilon_end} (decay: {epsilon_decay})")
-    print(f"Curriculum: clues={num_clues} -> {num_clues_min} (threshold: {curriculum_threshold * 100:.0f}% over {curriculum_window} episodes, drop {curriculum_drop}, epsilon reset to {epsilon_on_promote})")
+    clue_range_status = "enabled" if clue_range_enabled else "disabled"
+    print(f"Curriculum: clues={num_clues} -> {num_clues_min} (threshold: {curriculum_threshold * 100:.0f}% over {curriculum_window} episodes, drop {curriculum_drop}, epsilon reset to {epsilon_on_promote}, clue range: {clue_range_status})")
 
     for episode in range(start_episode, end_episode):
+        # Sample random clue count from range [num_clues, num_clues_start] if enabled
+        actual_clues = random.randint(num_clues, num_clues_start) if clue_range_enabled else num_clues
+        
         # Reset environment
-        state = env.reset(num_clues=num_clues)
+        state = env.reset(num_clues=actual_clues)
         episode_reward = 0.0
         episode_steps = 0
         solved = False
@@ -349,7 +354,7 @@ def train_dqn(
                 log_entry = {
                     "episode": episode,
                     "step": step,
-                    "difficulty": num_clues,
+                    "difficulty": actual_clues,
                     "epsilon": epsilon,
                     "board": board_flat,
                     "givens": givens_flat,
@@ -408,7 +413,9 @@ def train_dqn(
         epsilon = max(epsilon_end, epsilon * epsilon_decay)
         
         # Curriculum learning: track solve rate and adjust difficulty
-        recent_solves.append(solved)
+        # Only track solves at frontier difficulty (hardest unlocked)
+        if actual_clues == num_clues:
+            recent_solves.append(solved)
         
         if len(recent_solves) == curriculum_window:
             solve_rate = sum(recent_solves) / len(recent_solves)
@@ -438,8 +445,9 @@ def train_dqn(
         # Print progress
         if (episode + 1) % 10 == 0:
             solve_rate = sum(recent_solves) / len(recent_solves) if recent_solves else 0.0
+            difficulty_str = f"{actual_clues} clues" if actual_clues == num_clues else f"{actual_clues} clues (frontier: {num_clues})"
             print(f"Episode {episode + 1}/{end_episode} | "
-                  f"Difficulty: {num_clues} clues | "
+                  f"Difficulty: {difficulty_str} | "
                   f"Steps: {episode_steps} | "
                   f"Reward: {episode_reward:.1f} | "
                   f"Solved: {solved} | "
@@ -482,9 +490,10 @@ if __name__ == "__main__":
         parser.add_argument("--save", default="checkpoints/latest.pt", help="path to save checkpoints")
         parser.add_argument("--load", default=None, help="path to load checkpoint from")
         parser.add_argument("--log-freq", type=int, default=20, help="log every N episodes (default 20)")
-        parser.add_argument("--curriculum-threshold", type=float, default=0.7, help="solve rate to promote difficulty (default 0.7)")
-        parser.add_argument("--curriculum-drop", type=int, default=2, help="clues to drop per promotion (default 2)")
-        parser.add_argument("--epsilon-on-promote", type=float, default=0.3, help="reset epsilon to this on promotion (default 0.3)")
+        parser.add_argument("--curriculum-threshold", type=float, default=0.6, help="solve rate to promote difficulty (default 0.6)")
+        parser.add_argument("--curriculum-drop", type=int, default=3, help="clues to drop per promotion (default 3)")
+        parser.add_argument("--epsilon-on-promote", type=float, default=0.4, help="reset epsilon to this on promotion (default 0.4)")
+        parser.add_argument("--no-clue-range", action="store_true", help="disable random clue range (always train at frontier)")
         args = parser.parse_args()
         # For 'resume', default --load to same as --save if not specified
         load = args.load
@@ -504,6 +513,7 @@ if __name__ == "__main__":
             curriculum_threshold=args.curriculum_threshold,
             curriculum_drop=args.curriculum_drop,
             epsilon_on_promote=args.epsilon_on_promote,
+            clue_range_enabled=not args.no_clue_range,
             save_path=args.save,
             load_path=load,
         )
